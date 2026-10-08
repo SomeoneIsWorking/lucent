@@ -1,12 +1,7 @@
 // lucent/config.h — typed, cached configuration.
 //
-// Configuration comes from the environment. The point of this header is that a program stops doing
-// this, everywhere, forever:
-//
-//     static int s_wide = -1;
-//     if (s_wide < 0) { const char* e = getenv("MYAPP_WIDE"); s_wide = e && *e != '0'; }
-//
-// and instead says what it means:
+// Configuration comes from the environment. Repeated raw environment reads at unrelated call sites
+// make defaults, parsing, and cache lifetime drift. Use typed configuration instead:
 //
 //     if (lucent::config::flag("WIDE")) ...
 //     int frames = lucent::config::number("FRAMES", 60);
@@ -35,7 +30,7 @@
 // A build-time name needs no initialisation call, so `lucent::debug(...)` on the program's very
 // first line — before main, from a static initialiser — already sees the right variable. A runtime
 // setter alone cannot promise that: whatever logs before the setter runs is silently lost, and
-// "[quote removed]" is precisely the failure this
+// "logging works only because something else happens to run first" is precisely the failure this
 // library is supposed to remove. The setters below exist for tests and for genuinely late
 // reconfiguration; they re-read the environment rather than being ignored, but they cannot recover
 // a line that was already dropped.
