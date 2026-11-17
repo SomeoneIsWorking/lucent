@@ -1,7 +1,7 @@
 // lucent/log.h — one logger, four levels, named channels.
 //
 //     lucent::info ("boot", "loaded {} ({} bytes)", path, size);
-//     lucent::warn ("cd",   "[quote removed]", path);
+//     lucent::warn ("cd",   "{} missing — extracting from disc", path);
 //     lucent::error("boot", "cannot resolve {}", path);
 //     lucent::debug("gpu",  "prim {} at ({}, {})", i, x, y);   // only when the channel is on
 //
@@ -31,7 +31,7 @@
 //   Measured, gcc 15 -O3, x86-64, single-threaded, 2M iterations, one channel ON and the measured
 //   channel OFF (the case that hurts), median of five runs:
 //
-//       channel_on("otattr"[quote removed]"otattr", ...)   18.3 ns/call
+//       channel_on("otattr")            19.4 ns/call        debug("otattr", ...)   18.3 ns/call
 //       Channel gate  `if (ch)`          0.67 ns/call       debug(ch, ...)          0.66 ns/call
 //                                       ~29x cheaper                               ~28x cheaper
 //
@@ -61,7 +61,7 @@
 // __cpp_lib_format_uchar, yet compiles std::format over strings, integers and
 // floating point -- which is all Lucent asks of it. Ask the library, not the
 // macro it is still holding back, or every libc++ consumer silently loses the
-// formatted API and fails at the call site with "[quote removed]".
+// formatted API and fails at the call site with "no member named 'info'".
 #elif defined(_LIBCPP_VERSION) && _LIBCPP_VERSION >= 170000
 #define LUCENT_HAS_STD_FORMAT 1
 #endif
@@ -172,7 +172,11 @@ template <class... Args> std::string message(FormatString<Args...> fmt, Args &&.
   try {
     return detail::format(fmt, std::forward<Args>(args)...);
   } catch (const std::exception &failure) { // format_error, or a locale facet's bad_cast
-    return std::string("format failed (") + failure.what() + "): " + std::string(fmt.get());
+    // fmt's format string views as fmt::string_view, which std::string cannot be built from
+    // directly.
+    const auto text = fmt.get();
+    return std::string("format failed (") + failure.what() +
+           "): " + std::string(text.data(), text.size());
   }
 }
 } // namespace detail
