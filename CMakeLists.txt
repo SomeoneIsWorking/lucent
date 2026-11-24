@@ -22,6 +22,7 @@ add_library(lucent STATIC
   src/count_histogram.cpp
   src/cvar.cpp
   src/http.cpp
+  src/bug_report.cpp
   src/byte_stream.cpp
   src/http_client.cpp
   src/websocket.cpp
@@ -240,6 +241,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     target_link_libraries(lucent_tests PRIVATE lucent Threads::Threads)
     add_test(NAME lucent_tests COMMAND lucent_tests)
 
+    add_executable(lucent_bug_report_tests tests/test_bug_report.cpp)
+    target_link_libraries(lucent_bug_report_tests PRIVATE lucent)
+    add_test(NAME lucent_bug_report_tests COMMAND lucent_bug_report_tests)
+
     add_executable(lucent_http_tests tests/test_http.cpp)
     target_link_libraries(lucent_http_tests PRIVATE lucent Threads::Threads)
     if(WIN32)
@@ -351,7 +356,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_dependencies(lucent_p2p_zerotier_tests lucent_p2p_zerotier_peer)
         add_test(NAME lucent_p2p_zerotier_tests
           COMMAND unshare --map-root-user --net sh -c
-            "[quote removed]"$0\" \"$@\""
+            "ip link set lo up && ip link add lab0 type dummy && ip addr add 10.77.0.1/24 dev lab0 && ip link set lab0 up && exec \"$0\" \"$@\""
             $<TARGET_FILE:lucent_p2p_zerotier_tests> --root $<TARGET_FILE:lucent_zerotier_root>
             --peer $<TARGET_FILE:lucent_p2p_zerotier_peer>)
         set_tests_properties(lucent_p2p_zerotier_tests PROPERTIES TIMEOUT 180)
