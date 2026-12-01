@@ -87,6 +87,12 @@ int main() {
         "../escape", Environment{home, config, appdata});
     assert(!invalid_name);
 
+    auto spaced = lucent::platform::resolve_cache_directory("Painted Wall", full);
+    assert(spaced && spaced->filename() == "Painted Wall");
+    assert(!lucent::platform::resolve_cache_directory(" Padded", full));
+    assert(!lucent::platform::resolve_cache_directory("Padded ", full));
+    assert(!lucent::platform::resolve_cache_directory("a/b c", full));
+
     auto relative_root =
         lucent::platform::resolve_user_data_directory("port", {"player", "config", ""});
     assert(!relative_root);

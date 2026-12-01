@@ -26,12 +26,14 @@ namespace {
 std::mutex override_mutex;
 std::filesystem::path app_private_directory;
 
+/// A name one folder can carry: letters, digits, `-`, `_`, `.`, and spaces between words (macOS
+/// and Windows name an application's folders as the player reads it, "Painted Wall").
 bool valid_application_name(std::string_view name) {
-  if (name.empty() || name == "." || name == "..") {
+  if (name.empty() || name == "." || name == ".." || name.front() == ' ' || name.back() == ' ') {
     return false;
   }
   for (char character : name) {
-    if (!(character == '-' || character == '_' || character == '.' ||
+    if (!(character == '-' || character == '_' || character == '.' || character == ' ' ||
           (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
           (character >= '0' && character <= '9'))) {
       return false;
