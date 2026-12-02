@@ -49,18 +49,11 @@ std::optional<Polar> polar(const Matrix3 &m) {
   }
   Matrix3 q = m;
   for (int step = 0; step < polar_steps; ++step) {
-    const double d = determinant(q);
-    // Q^-T is the cofactor matrix over the determinant.
-    Matrix3 inverse_transpose{};
-    for (std::size_t r = 0; r < 3; ++r) {
-      for (std::size_t c = 0; c < 3; ++c) {
-        const std::size_t r1 = (r + 1) % 3;
-        const std::size_t r2 = (r + 2) % 3;
-        const std::size_t c1 = (c + 1) % 3;
-        const std::size_t c2 = (c + 2) % 3;
-        inverse_transpose[r][c] = (q[r1][c1] * q[r2][c2] - q[r1][c2] * q[r2][c1]) / d;
-      }
+    const std::optional<Matrix3> inverted = inverse(q);
+    if (!inverted) {
+      return std::nullopt;
     }
+    const Matrix3 inverse_transpose = transpose(*inverted);
     double change = 0.0;
     for (std::size_t r = 0; r < 3; ++r) {
       for (std::size_t c = 0; c < 3; ++c) {
@@ -132,6 +125,24 @@ Quaternion slerp(const Quaternion &a, Quaternion b, double t) {
 }
 
 } // namespace
+
+std::optional<Matrix3> inverse(const Matrix3 &m) {
+  const double d = determinant(m);
+  if (std::abs(d) < 1e-12) {
+    return std::nullopt;
+  }
+  Matrix3 out{};
+  for (std::size_t r = 0; r < 3; ++r) {
+    for (std::size_t c = 0; c < 3; ++c) {
+      const std::size_t r1 = (r + 1) % 3;
+      const std::size_t r2 = (r + 2) % 3;
+      const std::size_t c1 = (c + 1) % 3;
+      const std::size_t c2 = (c + 2) % 3;
+      out[c][r] = (m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1]) / d;
+    }
+  }
+  return out;
+}
 
 std::optional<Matrix3> between(const Matrix3 &from, const Matrix3 &to, double t) {
   std::optional<Polar> a = polar(from);
