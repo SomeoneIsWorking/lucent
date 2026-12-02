@@ -13,4 +13,7 @@ using Matrix3 = std::array<std::array<double, 3>, 3>;
 // matrix is singular or one is a mirror and the other a rotation, since no turn leads between them.
 std::optional<Matrix3> between(const Matrix3 &from, const Matrix3 &to, double t);
 
+// The inverse of `m`; nothing when it is singular.
+std::optional<Matrix3> inverse(const Matrix3 &m);
+
 } // namespace lucent::rotation
