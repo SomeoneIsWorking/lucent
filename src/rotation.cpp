@@ -171,4 +171,26 @@ std::optional<Matrix3> between(const Matrix3 &from, const Matrix3 &to, double t)
   return multiply(turn, stretch);
 }
 
+std::optional<Matrix3> look_along(const Vector3 &forward, const Vector3 &up) {
+  const auto cross = [](const Vector3 &a, const Vector3 &b) {
+    return Vector3{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+  };
+  const auto unit = [](const Vector3 &v) -> std::optional<Vector3> {
+    const double length = std::hypot(v[0], v[1], v[2]);
+    if (length < 1e-12) {
+      return std::nullopt;
+    }
+    return Vector3{v[0] / length, v[1] / length, v[2] / length};
+  };
+  const std::optional<Vector3> along = unit(forward);
+  if (!along) {
+    return std::nullopt;
+  }
+  const std::optional<Vector3> across = unit(cross(up, *along));
+  if (!across) {
+    return std::nullopt;
+  }
+  return Matrix3{*across, cross(*along, *across), *along};
+}
+
 } // namespace lucent::rotation

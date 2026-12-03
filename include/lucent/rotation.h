@@ -16,4 +16,10 @@ std::optional<Matrix3> between(const Matrix3 &from, const Matrix3 &to, double t)
 // The inverse of `m`; nothing when it is singular.
 std::optional<Matrix3> inverse(const Matrix3 &m);
 
+using Vector3 = std::array<double, 3>;
+
+// A view rotation looking along `forward`: rows across (up x forward), then forward x across, then
+// forward, each of unit length. Nothing when `forward` is zero or parallel to `up`.
+std::optional<Matrix3> look_along(const Vector3 &forward, const Vector3 &up);
+
 } // namespace lucent::rotation
