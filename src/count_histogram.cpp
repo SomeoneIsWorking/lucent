@@ -1,5 +1,7 @@
 #include "lucent/count_histogram.h"
 
+#include "lucent/log.h"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -44,6 +46,12 @@ std::uint64_t CountHistogram::percentile(double fraction) const {
     }
   }
   return max_;
+}
+
+void log_line(std::string_view name, const CountHistogram &histogram, std::string_view unit,
+              std::string_view per) {
+  info("perf", "{}: p50 {} p99 {} max {} {}/{}, total {} {}", name, histogram.percentile(0.5),
+       histogram.percentile(0.99), histogram.max(), unit, per, histogram.total(), unit);
 }
 
 } // namespace lucent::perf

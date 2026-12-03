@@ -3,6 +3,7 @@
 #include "lucent/log.h"
 
 #include <cstdlib>
+#include <format>
 
 namespace lucent::perf {
 
@@ -89,9 +90,7 @@ void OperationMeter::report() const {
                       "with load and clock speed)");
   const auto line = [&](const std::string &name, const char *what, const CountHistogram &work,
                         const char *work_unit, const char *per) {
-    info("perf", "op {} {}: p50 {} p99 {} max {} {}/{}, total {} {}", name, what,
-         work.percentile(0.5), work.percentile(0.99), work.max(), work_unit, per, work.total(),
-         work_unit);
+    log_line(std::format("op {} {}", name, what), work, work_unit, per);
   };
   for (const Record &record : records_) {
     line(record.name, "self", record.self, unit, "call");

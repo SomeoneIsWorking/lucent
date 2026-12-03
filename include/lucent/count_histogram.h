@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace lucent::perf {
 
@@ -38,5 +39,10 @@ private:
   std::uint64_t total_ = 0;
   std::uint64_t max_ = 0;
 };
+
+// Logs `histogram` as one run-end line, the form perf_compare.py reads:
+// `[perf] <name>: p50 … p99 … max … <unit>/<per>, total … <unit>`.
+void log_line(std::string_view name, const CountHistogram &histogram, std::string_view unit,
+              std::string_view per);
 
 } // namespace lucent::perf
