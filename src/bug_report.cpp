@@ -516,7 +516,9 @@ const Report &Draft::report() const {
   return state_->report;
 }
 
-std::optional<fs::path> Draft::commit(const PlayerText &text, std::string &error) {
+std::optional<DeferredCommit> Draft::commit_deferred(const PlayerText &text,
+                                                    std::vector<Attachment> pending,
+                                                    std::string &error) {
   if (!state_) {
     error = "this draft was already committed or discarded";
     return std::nullopt;
@@ -532,25 +534,47 @@ std::optional<fs::path> Draft::commit(const PlayerText &text, std::string &error
     }
   }
   Report &report = state_->report;
+  for (Attachment &attachment : pending) {
+    if (!path_for(attachment.file, error)) {
+      return std::nullopt;
+    }
+    for (const Attachment &existing : report.attachments) {
+      if (existing.file == attachment.file) {
+        error = "already attached: " + attachment.file;
+        return std::nullopt;
+      }
+    }
+  }
   report.summary = text.summary;
   report.description = text.description;
   report.marks = text.marks;
+  for (Attachment &attachment : pending) {
+    report.attachments.push_back(std::move(attachment));
+  }
   if (!write_file(state_->directory / kReportFileName, to_json(report), error) ||
       !write_file(state_->directory / kReadmeFileName, to_markdown(report), error)) {
     return std::nullopt;
   }
-
-  fs::path final_path =
+  fs::path folder =
       fresh_path(state_->directory.parent_path(), state_->stamp + "-" + slug_of(text.summary), "");
-  std::error_code ec;
-  fs::rename(state_->directory, final_path, ec);
-  if (ec) {
-    error = "cannot move the report to " + final_path.string() + ": " + ec.message();
+  fs::path marker = folder / kDraftMarker;
+  return DeferredCommit{std::move(folder), std::move(marker)};
+}
+
+std::optional<fs::path> Draft::commit(const PlayerText &text, std::string &error) {
+  std::optional<DeferredCommit> deferred = commit_deferred(text, {}, error);
+  if (!deferred) {
     return std::nullopt;
   }
-  fs::remove(final_path / kDraftMarker, ec);
+  std::error_code ec;
+  fs::rename(state_->directory, deferred->folder, ec);
+  if (ec) {
+    error = "cannot move the report to " + deferred->folder.string() + ": " + ec.message();
+    return std::nullopt;
+  }
+  fs::remove(deferred->marker, ec);
   state_.reset();
-  return final_path;
+  return std::move(deferred->folder);
 }
 
 void Draft::discard() {
