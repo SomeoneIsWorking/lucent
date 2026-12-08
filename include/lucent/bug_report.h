@@ -87,6 +87,13 @@ struct Report {
 std::string to_json(const Report &report);
 std::string to_markdown(const Report &report);
 
+// A commit the application finishes itself: move the draft's folder to `folder`, then remove
+// `marker`. Two plain file calls, for a writer that cannot allocate (a crash handler).
+struct DeferredCommit {
+  std::filesystem::path folder;
+  std::filesystem::path marker; // where the draft marker lands once the folder has moved
+};
+
 // One report being written, and the folder that holds its files. `open` makes
 // `<root>/<stamp>.draft/`; the application writes its captures to `path_for(name)` and records
 // them with `attach`; `commit` writes report.json and README.md and renames the folder to
@@ -128,6 +135,12 @@ public:
   // gives. Refuses an empty summary or a mark outside an attached picture; after a failed commit
   // the draft still owns its folder.
   std::optional<std::filesystem::path> commit(const PlayerText &text, std::string &error);
+
+  // commit's first half: writes the report with the player's words and `pending`, files the
+  // application will write into directory() later, and gives the moves that finish it. The draft
+  // still owns its folder, so a draft destroyed before they run removes it. Once per draft.
+  std::optional<DeferredCommit> commit_deferred(const PlayerText &text, std::vector<Attachment> pending,
+                                                std::string &error);
 
   // Removes the draft's folder and everything in it. Idempotent.
   void discard();
