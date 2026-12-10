@@ -11,15 +11,15 @@ updated: 2026-11-11
 
 ## The request
 
-- "how can we integrate zerotier support for my multiplayer games ... OpenSU, Little Fighter,
-  X-Men, whatever else that is multiplayer capable, like Crash Bash and others"
-- "last time I tried to use zero tier, I couldn't set it up ... maybe you can do something where the
-  setup is handled automatically"
-- "Lf2 would probably need a new rollback netcode ... and anything that doesn't have its own
-  multiplayer ofc also gets rollback netcode"
-- "Firebase for you know a fixed discovery point online"
-- "Make the framework capable of multiple solutions imo, Incase firebase doesn't work out, but all
-  solutions should require no extra install like a VPN client like tailscale"
+The user, 2026-11-11:
+- ZeroTier support for the multiplayer games: OpenSU, Little Fighter, X-Men, Crash Bash and any other
+  multiplayer title.
+- Setting ZeroTier up by hand failed before, so setup must be automatic.
+- LF2 needs new rollback netcode, and every title without its own multiplayer also gets rollback
+  netcode.
+- Firebase as a fixed online discovery point.
+- The framework supports several solutions in case Firebase does not work out, and none needs an
+  extra install such as a VPN client like Tailscale.
 
 Every backend runs inside the game process: no install, root, VPN permission or player account, on
 desktop or Android. Browser builds wait for a WebRTC backend.
