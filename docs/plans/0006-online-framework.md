@@ -11,15 +11,15 @@ updated: 2026-11-11
 
 ## The request
 
-- "[quote removed]"
-
-- "[quote removed]"
-
-- "[quote removed]"
-
-- "[quote removed]"
-- "[quote removed]"
-
+The user, 2026-11-11:
+- ZeroTier support for the multiplayer games: OpenSU, Little Fighter, X-Men, Crash Bash and any other
+  multiplayer title.
+- Setting ZeroTier up by hand failed before, so setup must be automatic.
+- LF2 needs new rollback netcode, and every title without its own multiplayer also gets rollback
+  netcode.
+- Firebase as a fixed online discovery point.
+- The framework supports several solutions in case Firebase does not work out, and none needs an
+  extra install such as a VPN client like Tailscale.
 
 Every backend runs inside the game process: no install, root, VPN permission or player account, on
 desktop or Android. Browser builds wait for a WebRTC backend.
