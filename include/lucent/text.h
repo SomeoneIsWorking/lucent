@@ -50,6 +50,11 @@ inline std::string utf8(const std::filesystem::path &path) {
   return {bytes.begin(), bytes.end()};
 }
 
+// UTF-8 text as UTF-16 code units and back (the strings of Windows and .NET-style runtimes). An
+// invalid or truncated UTF-8 sequence, or an unpaired surrogate, becomes U+FFFD.
+std::u16string utf8_to_utf16(std::string_view text);
+std::string utf16_to_utf8(std::u16string_view text);
+
 // Strip leading and trailing whitespace (std::isspace in the C locale).
 std::string_view trim(std::string_view value) noexcept;
 

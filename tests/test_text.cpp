@@ -37,6 +37,17 @@ int main() {
       std::cerr << "utf8 changed a path's bytes\n";
       ++failures;
     }
+    if (lucent::text::utf8_to_utf16("D\xC3\xBCmps \xF0\x9F\x8E\xAE") != u"D\u00fcmps \U0001F3AE" ||
+        lucent::text::utf16_to_utf8(u"D\u00fcmps \U0001F3AE") != "D\xC3\xBCmps \xF0\x9F\x8E\xAE") {
+      std::cerr << "UTF-8 and UTF-16 did not convert into each other\n";
+      ++failures;
+    }
+    if (lucent::text::utf8_to_utf16("a\xC3") != u"a\uFFFD" ||
+        lucent::text::utf8_to_utf16("\xED\xA0\x80") != u"\uFFFD" ||
+        lucent::text::utf16_to_utf8(std::u16string(1, u'\xD800')) != "\xEF\xBF\xBD") {
+      std::cerr << "malformed UTF-8 or an unpaired surrogate did not become U+FFFD\n";
+      ++failures;
+    }
     const std::string percent = "42.5% done";
     double real = 0.0;
     const auto [end, error] =

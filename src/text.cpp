@@ -11,6 +11,101 @@ namespace {
 constexpr char kHex[] = "0123456789abcdef";
 } // namespace
 
+namespace {
+
+constexpr char32_t kReplacement = 0xFFFD;
+
+// One code point from `text` at `i`, advancing `i`; malformed input yields U+FFFD.
+char32_t next_code_point(std::string_view text, std::size_t &i) {
+  const auto lead = static_cast<unsigned char>(text[i++]);
+  if (lead < 0x80) {
+    return lead;
+  }
+  std::size_t extra = 0;
+  char32_t point = 0;
+  char32_t minimum = 0;
+  if ((lead & 0xE0U) == 0xC0U) {
+    extra = 1;
+    point = lead & 0x1FU;
+    minimum = 0x80;
+  } else if ((lead & 0xF0U) == 0xE0U) {
+    extra = 2;
+    point = lead & 0x0FU;
+    minimum = 0x800;
+  } else if ((lead & 0xF8U) == 0xF0U) {
+    extra = 3;
+    point = lead & 0x07U;
+    minimum = 0x10000;
+  } else {
+    return kReplacement;
+  }
+  for (std::size_t k = 0; k < extra; ++k) {
+    if (i >= text.size() || (static_cast<unsigned char>(text[i]) & 0xC0U) != 0x80U) {
+      return kReplacement;
+    }
+    point = (point << 6U) | (static_cast<unsigned char>(text[i++]) & 0x3FU);
+  }
+  if (point < minimum || point > 0x10FFFF || (point >= 0xD800 && point <= 0xDFFF)) {
+    return kReplacement;
+  }
+  return point;
+}
+
+void append_utf8(std::string &out, char32_t point) {
+  if (point < 0x80) {
+    out += static_cast<char>(point);
+  } else if (point < 0x800) {
+    out += static_cast<char>(0xC0U | (point >> 6U));
+    out += static_cast<char>(0x80U | (point & 0x3FU));
+  } else if (point < 0x10000) {
+    out += static_cast<char>(0xE0U | (point >> 12U));
+    out += static_cast<char>(0x80U | ((point >> 6U) & 0x3FU));
+    out += static_cast<char>(0x80U | (point & 0x3FU));
+  } else {
+    out += static_cast<char>(0xF0U | (point >> 18U));
+    out += static_cast<char>(0x80U | ((point >> 12U) & 0x3FU));
+    out += static_cast<char>(0x80U | ((point >> 6U) & 0x3FU));
+    out += static_cast<char>(0x80U | (point & 0x3FU));
+  }
+}
+
+} // namespace
+
+std::u16string utf8_to_utf16(std::string_view text) {
+  std::u16string out;
+  out.reserve(text.size());
+  std::size_t i = 0;
+  while (i < text.size()) {
+    const char32_t point = next_code_point(text, i);
+    if (point >= 0x10000) {
+      const char32_t v = point - 0x10000;
+      out += static_cast<char16_t>(0xD800U + (v >> 10U));
+      out += static_cast<char16_t>(0xDC00U + (v & 0x3FFU));
+    } else {
+      out += static_cast<char16_t>(point);
+    }
+  }
+  return out;
+}
+
+std::string utf16_to_utf8(std::u16string_view text) {
+  std::string out;
+  out.reserve(text.size());
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char32_t unit = text[i];
+    char32_t point = unit;
+    if (unit >= 0xD800 && unit <= 0xDBFF && i + 1 < text.size() && text[i + 1] >= 0xDC00 &&
+        text[i + 1] <= 0xDFFF) {
+      point = 0x10000 + ((unit - 0xD800) << 10U) + (static_cast<char32_t>(text[i + 1]) - 0xDC00);
+      ++i;
+    } else if (unit >= 0xD800 && unit <= 0xDFFF) {
+      point = kReplacement;
+    }
+    append_utf8(out, point);
+  }
+  return out;
+}
+
 std::string_view trim(std::string_view value) noexcept {
   while (!value.empty() && std::isspace(static_cast<unsigned char>(value.front())) != 0) {
     value.remove_prefix(1);
