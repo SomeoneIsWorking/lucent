@@ -4,8 +4,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -40,6 +42,7 @@ struct State {
   Sink sink;                 // empty -> default file/stderr sink
   std::FILE *file = nullptr; // the log file, opened on first use
   bool file_resolved = false;
+  std::uint64_t file_bytes = 0;             // the open file's size, for LogOutputs::max_bytes
   LogOutputs outputs;                       // the program's choice; LUCENT_LOG_FILE overrides it
   std::unordered_set<std::string> channels; // explicitly enabled channels
   bool all_channels = false;
@@ -227,6 +230,26 @@ void load_channels_locked() {
   refresh_any_enabled_locked();
 }
 
+// Whether the program's file is bounded and has reached its bound. Caller holds state().mutex.
+bool file_full_locked() {
+  const std::uint64_t bound = state().outputs.max_bytes;
+  return bound > 0 && config::log_file_path().empty() && state().file_bytes >= bound;
+}
+
+// Moves the program's full file to `<file>.1` and starts it again. Caller holds state().mutex.
+void rotate_file_locked() {
+  if (state().file != nullptr) {
+    std::fclose(state().file);
+  }
+  const std::filesystem::path path{state().outputs.file};
+  std::filesystem::path kept = path;
+  kept += ".1";
+  std::error_code error;
+  std::filesystem::rename(path, kept, error);
+  state().file = open_append_file(state().outputs.file);
+  state().file_bytes = 0;
+}
+
 // LUCENT_LOG_FILE, else the program's file; null when neither is named or it cannot be opened.
 std::FILE *file_locked() {
   if (!state().file_resolved) {
@@ -234,6 +257,12 @@ std::FILE *file_locked() {
     const std::string &named = config::log_file_path();
     const std::string &path = named.empty() ? state().outputs.file : named;
     state().file = path.empty() ? nullptr : open_append_file(path);
+    std::error_code error;
+    const std::uintmax_t size = path.empty() ? 0 : std::filesystem::file_size(path, error);
+    state().file_bytes = error ? 0 : size;
+    if (state().file != nullptr && file_full_locked()) {
+      rotate_file_locked();
+    }
   }
   return state().file;
 }
@@ -351,6 +380,10 @@ void log(Level level, std::string_view channel, std::string_view message) noexce
   std::FILE *file = file_locked();
   if (file != nullptr) {
     write_line(file, line);
+    state().file_bytes += line.size() + 1;
+    if (file_full_locked()) {
+      rotate_file_locked();
+    }
   }
   if (file != nullptr && (!config::log_file_path().empty() || !state().outputs.console)) {
     return;

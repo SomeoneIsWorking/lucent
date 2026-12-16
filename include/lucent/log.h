@@ -268,6 +268,9 @@ void set_sink(Sink sink);
 struct LogOutputs {
   std::string file;    // every line appended; readable by other programs while open; empty: none
   bool console = true; // stderr when the process has one, logcat on Android
+  // Once `file` holds this many bytes it becomes `<file>.1`, replacing the one before, and a new
+  // `file` starts, so the two never pass twice this; 0: no bound. LUCENT_LOG_FILE is never moved.
+  std::uint64_t max_bytes = 0;
 };
 void set_log_outputs(LogOutputs outputs);
 

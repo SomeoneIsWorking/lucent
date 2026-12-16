@@ -551,6 +551,33 @@ void test_default_log_file_copies_every_line() {
   std::filesystem::remove(file);
 }
 
+// A bounded log file moves to `<file>.1` at its bound and starts again, so the two stay bounded.
+void test_bounded_log_file_rotates() {
+  const std::filesystem::path file = std::filesystem::temp_directory_path() /
+                                     ("lucent-bound-" + std::to_string(getpid()) + ".log");
+  std::filesystem::path kept = file;
+  kept += ".1";
+  std::filesystem::remove(file);
+  std::filesystem::remove(kept);
+  lucent::set_log_outputs({.file = file.string(), .console = false, .max_bytes = 256});
+  for (int i = 0; i < 40; ++i) {
+    lucent::info("default", "bounded line {}", i);
+  }
+  lucent::set_log_outputs({});
+  CHECK(std::filesystem::exists(kept));
+  CHECK(std::filesystem::file_size(file) < 256);
+  CHECK(std::filesystem::file_size(kept) < 256 + 128);
+  std::string text;
+  for (const std::filesystem::path &each : {kept, file}) {
+    std::ifstream in{each};
+    text.append(std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{});
+  }
+  CHECK(text.find("bounded line 39") != std::string::npos);
+  CHECK(text.find("bounded line 0\n") == std::string::npos);
+  std::filesystem::remove(file);
+  std::filesystem::remove(kept);
+}
+
 // The snapshot must AGREE with the set it is published from, through every mutation that can change
 // it. This is the correctness half of the change above: a stale snapshot would make a channel the
 // caller just enabled read as off (silently no logging) or one just disabled read as on. Both forms
@@ -711,6 +738,7 @@ int run_tests() {
   test_default_log_file_replaces_a_null_stderr();
 #endif
   test_default_log_file_copies_every_line();
+  test_bounded_log_file_rotates();
 
   if (g_failures == 0) {
     std::cout << "all tests passed\n";

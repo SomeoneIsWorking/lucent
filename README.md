@@ -222,7 +222,9 @@ local time zones. A program chooses its outputs with `lucent::set_log_outputs({.
 every line is appended to the file, and with `console` also goes to stderr when the process has one
 (logcat on Android), so a Windows GUI program, a macOS app opened from Finder and an Android app
 whose vendor drops logcat lines all keep a log. `LUCENT_LOG_FILE` overrides the choice with that one
-file. On Windows the file stays readable by other programs while it is written.
+file. On Windows the file stays readable by other programs while it is written. With `.max_bytes`
+the program's file is bounded: at that size it becomes `<file>.1`, replacing the one before, and a
+fresh file starts, also when it is already that large at the first line.
 
 In tests, install a sink and assert on real output:
 
