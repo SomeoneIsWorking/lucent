@@ -106,7 +106,7 @@ if(LUCENT_BUILD_ONLINE)
     src/p2p/http_directory.cpp src/p2p/letter.cpp src/p2p/lobby_board.cpp src/p2p/lobby_seats.cpp
     src/p2p/nat_pmp.cpp src/p2p/nostr.cpp src/p2p/nostr_directory.cpp src/p2p/nostr_relay.cpp
     src/p2p/packet_seal.cpp src/p2p/path.cpp src/p2p/path_bridge.cpp src/p2p/port_lease.cpp
-    src/p2p/reliable_link.cpp src/p2p/schnorr.cpp src/p2p/stun.cpp src/p2p/tls_stream.cpp
+    src/p2p/reliable_link.cpp src/p2p/rendezvous.cpp src/p2p/schnorr.cpp src/p2p/stun.cpp src/p2p/tls_stream.cpp
     src/p2p/upnp_igd.cpp src/p2p/virtual_lan.cpp)
   add_library(lucent::online ALIAS lucent_online)
   target_link_libraries(lucent_online PUBLIC lucent OpenSSL::SSL OpenSSL::Crypto)
@@ -337,7 +337,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     if(TARGET lucent_online)
       foreach(_lucent_p2p_test crypto descriptor handshake reliable_link stun direct connector
         port_lease path_bridge schnorr tls_stream nostr nostr_directory lobby_board
-        firebase_directory virtual_lan letter lobby_seats nostr_relay)
+        firebase_directory virtual_lan letter lobby_seats nostr_relay rendezvous)
         add_executable(lucent_p2p_${_lucent_p2p_test}_tests tests/p2p/test_${_lucent_p2p_test}.cpp)
         target_include_directories(lucent_p2p_${_lucent_p2p_test}_tests PRIVATE src tests)
         target_link_libraries(lucent_p2p_${_lucent_p2p_test}_tests PRIVATE lucent::online)

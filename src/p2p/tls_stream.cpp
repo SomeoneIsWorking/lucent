@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <climits>
 #include <optional>
 #include <span>
@@ -48,6 +49,40 @@ std::string openssl_error(std::string_view what) {
   }
   ERR_error_string_n(code, text.data(), text.size());
   return std::string{what} + ": " + text.data();
+}
+
+// The longest a handshake, a read or a write takes in all, however slowly the server feeds it.
+constexpr std::chrono::milliseconds kOperationTime{5000};
+
+struct Outcome {
+  int result = 0;
+  // SSL_get_error's reason when `result` is not positive; WANT_READ or WANT_WRITE once time is up.
+  int reason = SSL_ERROR_NONE;
+};
+
+// Runs `operation` on a socket that does not block until it is done, refused or out of time.
+template <typename Operation>
+Outcome drive(SSL *ssl, const net::TcpStream &tcp, Operation operation) {
+  const auto until = std::chrono::steady_clock::now() + kOperationTime;
+  for (;;) {
+    ERR_clear_error();
+    const int result = operation();
+    if (result > 0) {
+      return {.result = result, .reason = SSL_ERROR_NONE};
+    }
+    const int reason = SSL_get_error(ssl, result);
+    if (reason != SSL_ERROR_WANT_READ && reason != SSL_ERROR_WANT_WRITE) {
+      return {.result = result, .reason = reason};
+    }
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+        until - std::chrono::steady_clock::now());
+    if (!http::detail::wait_ready(tcp.native(),
+                                  reason == SSL_ERROR_WANT_READ ? http::detail::Readiness::Read
+                                                                : http::detail::Readiness::Write,
+                                  left)) {
+      return {.result = result, .reason = reason};
+    }
+  }
 }
 
 // Adds each certificate in `pem` to `store`; false if one does not read.
@@ -153,6 +188,10 @@ std::unique_ptr<TlsStream> TlsStream::connect(const net::Endpoint &at, std::stri
   if (!session->tcp) {
     return nullptr;
   }
+  if (!http::detail::set_nonblocking(session->tcp->native())) {
+    error = "the socket does not take a time limit";
+    return nullptr;
+  }
   session->ssl.reset(SSL_new(session->context.get()));
   const std::string host{name};
   if (!session->ssl ||
@@ -162,7 +201,11 @@ std::unique_ptr<TlsStream> TlsStream::connect(const net::Endpoint &at, std::stri
     error = openssl_error("TLS setup failed");
     return nullptr;
   }
-  if (SSL_connect(session->ssl.get()) != 1) {
+  SSL *ssl = session->ssl.get();
+  const Outcome connected = drive(ssl, *session->tcp, [ssl] {
+    return SSL_connect(ssl);
+  });
+  if (connected.result != 1) {
     const long verified = SSL_get_verify_result(session->ssl.get());
     error = verified != X509_V_OK ? std::string{"the certificate of "} + host +
                                         " is refused: " + X509_verify_cert_error_string(verified)
@@ -173,38 +216,38 @@ std::unique_ptr<TlsStream> TlsStream::connect(const net::Endpoint &at, std::stri
 }
 
 bool TlsStream::send_all(std::string_view bytes, std::string &error) {
+  SSL *ssl = session_->ssl.get();
   while (!bytes.empty()) {
     const int chunk = static_cast<int>(std::min<std::size_t>(bytes.size(), INT_MAX));
-    const int sent = SSL_write(session_->ssl.get(), bytes.data(), chunk);
-    if (sent <= 0) {
+    const Outcome sent = drive(ssl, *session_->tcp, [ssl, bytes, chunk] {
+      return SSL_write(ssl, bytes.data(), chunk);
+    });
+    if (sent.result <= 0) {
       error = openssl_error("TLS send failed");
       return false;
     }
-    bytes.remove_prefix(static_cast<std::size_t>(sent));
+    bytes.remove_prefix(static_cast<std::size_t>(sent.result));
   }
   return true;
 }
 
 net::ReadOutcome TlsStream::read_some(std::string &buffer) {
   std::array<char, 16384> chunk{};
-  const int received = SSL_read(session_->ssl.get(), chunk.data(), static_cast<int>(chunk.size()));
-  if (received > 0) {
-    buffer.append(chunk.data(), static_cast<std::size_t>(received));
+  SSL *ssl = session_->ssl.get();
+  const Outcome received = drive(ssl, *session_->tcp, [ssl, &chunk] {
+    return SSL_read(ssl, chunk.data(), static_cast<int>(chunk.size()));
+  });
+  if (received.result > 0) {
+    buffer.append(chunk.data(), static_cast<std::size_t>(received.result));
     return net::ReadOutcome::Data;
   }
-  const int reason = SSL_get_error(session_->ssl.get(), received);
   ERR_clear_error();
-  switch (reason) {
+  switch (received.reason) {
   case SSL_ERROR_ZERO_RETURN:
     return net::ReadOutcome::Closed;
   case SSL_ERROR_WANT_READ:
   case SSL_ERROR_WANT_WRITE:
     return net::ReadOutcome::TimedOut;
-  case SSL_ERROR_SYSCALL:
-    // The socket's receive timeout ends a blocking read as a system error.
-    return http::detail::socket_error_would_block(http::detail::last_socket_error())
-               ? net::ReadOutcome::TimedOut
-               : net::ReadOutcome::Failed;
   default:
     return net::ReadOutcome::Failed;
   }

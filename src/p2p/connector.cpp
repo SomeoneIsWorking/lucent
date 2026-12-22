@@ -190,6 +190,8 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
   Clock::time_point until =
       started + (host ? config_.patience.invite : config_.patience.friend_tries);
   auto next_keep = started + kStunKeepEvery;
+  // Its threads stop after the connection is handed over, as a relay may keep one waiting.
+  std::optional<Rendezvous> rendezvous;
   bool replying = false;
   bool punching = false;
   if (host) {
@@ -199,6 +201,9 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
     }
     offer(write_invite(invite_, config_.prefixes),
           gathered.reach.varying && !invite_.descriptor.zerotier, Step::Inviting);
+    if (!config_.relays.urls.empty()) {
+      rendezvous.emplace(config_.relays, invite_.secret, config_.label);
+    }
   } else if (invite_.descriptor.direct || zerotier) {
     if (invite_.descriptor.direct) {
       handshake->aim(path_addresses(*invite_.descriptor.direct));
@@ -234,6 +239,10 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
       path->socket().send(*gathered.stun_server, stun_request(new_stun_id()));
     }
     if (host) {
+      if (const std::optional<std::string> carried = rendezvous ? rendezvous->take() : std::nullopt;
+          carried && reply(*carried)) {
+        lucent::log(Level::Warn, "p2p", "the reply a relay carried does not read");
+      }
       if (const std::optional<Descriptor> reply = take_reply(); reply && reply->direct) {
         handshake->aim(path_addresses(*reply->direct));
         punching = true;
@@ -262,8 +271,14 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
       handshake->keep_near();
       Descriptor own;
       own.direct = gathered.reach;
-      offer(write_reply(own, invite_.secret, config_.prefixes), gathered.reach.varying,
-            Step::Replying);
+      const std::string reply = write_reply(own, invite_.secret, config_.prefixes);
+      if (!config_.relays.urls.empty()) {
+        rendezvous.emplace(config_.relays, invite_.secret, config_.label, reply);
+      }
+      offer(reply, gathered.reach.varying, Step::Replying);
+    } else if (rendezvous && rendezvous->left()) {
+      const std::lock_guard lock{mutex_};
+      view_.reply_left = true;
     }
     if (now >= until) {
       fail(host && !punching ? Failure::Lapsed : Failure::Unreachable);

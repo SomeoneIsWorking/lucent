@@ -8,9 +8,11 @@
 #include <string_view>
 #include <vector>
 
+#include "lucent/byte_stream.h"
 #include "lucent/http_client.h"
 #include "lucent/json.h"
 #include "lucent/p2p/tls_stream.h"
+#include "lucent/url.h"
 
 // Nostr (NIP-01) events and one relay connection, for lobby discovery.
 namespace lucent::p2p::nostr {
@@ -47,6 +49,9 @@ class Relay {
 public:
   static std::unique_ptr<Relay> connect(std::string_view url, const TlsTrust &trust,
                                         std::string &error);
+  // The relay at `url` over a stream to it that the caller opened, such as one with limits.
+  static std::unique_ptr<Relay> connect(std::unique_ptr<net::ByteStream> stream,
+                                        const net::Url &url, std::string &error);
   ~Relay() = default;
   Relay(const Relay &) = delete;
   Relay &operator=(const Relay &) = delete;

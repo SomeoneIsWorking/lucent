@@ -144,11 +144,13 @@ std::unique_ptr<Relay> Relay::connect(std::string_view url, const TlsTrust &trus
     return nullptr;
   }
   std::unique_ptr<net::ByteStream> stream = connect_stream(*address, trust, error);
-  if (!stream) {
-    return nullptr;
-  }
+  return stream ? connect(std::move(stream), *address, error) : nullptr;
+}
+
+std::unique_ptr<Relay> Relay::connect(std::unique_ptr<net::ByteStream> stream, const net::Url &url,
+                                      std::string &error) {
   auto socket = std::make_unique<http::WebSocketClient>();
-  if (!socket->connect(std::move(stream), address->authority(), address->target, error)) {
+  if (!socket->connect(std::move(stream), url.authority(), url.target, error)) {
     return nullptr;
   }
   return std::unique_ptr<Relay>{new Relay{std::move(socket)}};

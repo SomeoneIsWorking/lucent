@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -19,6 +20,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -149,6 +151,44 @@ inline void set_socket_timeouts(Socket socket) {
   setsockopt(native_socket(socket), SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
   setsockopt(native_socket(socket), SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
 #endif
+}
+
+inline bool set_nonblocking(Socket socket) {
+#ifdef _WIN32
+  u_long on = 1;
+  return ioctlsocket(native_socket(socket), FIONBIO, &on) == 0;
+#else
+  const int flags = fcntl(native_socket(socket), F_GETFL);
+  return flags >= 0 && fcntl(native_socket(socket), F_SETFL, flags | O_NONBLOCK) == 0;
+#endif
+}
+
+enum class Readiness : std::uint8_t { Read, Write };
+
+// Waits until `socket` is ready or broken; false once `wait` has passed.
+inline bool wait_ready(Socket socket, Readiness readiness, std::chrono::milliseconds wait) {
+  const auto until = std::chrono::steady_clock::now() + wait;
+  for (;;) {
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+        until - std::chrono::steady_clock::now());
+    if (left.count() <= 0) {
+      return false;
+    }
+    pollfd entry{};
+    entry.fd = native_socket(socket);
+    entry.events = readiness == Readiness::Read ? POLLIN : POLLOUT;
+#ifdef _WIN32
+    const int ready = WSAPoll(&entry, 1, static_cast<int>(left.count()));
+#else
+    const int ready = poll(&entry, 1, static_cast<int>(left.count()));
+#endif
+    if (ready > 0) {
+      return true;
+    }
+    if (ready < 0 && !socket_error_interrupted(last_socket_error())) {
+      return true;
+    }
+  }
 }
 
 inline void set_reuse_address(Socket socket) {

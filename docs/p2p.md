@@ -35,6 +35,7 @@ the core keeps the title-neutral socket pieces. The plan and its phases are
 | `TlsStream`, `TlsTrust`, `system_roots_pem`, `connect_stream` | TLS 1.2+ over TCP (OpenSSL libssl) for the HTTP and WebSocket clients, checked against the system's roots and the name dialled; `connect_stream` picks TLS or TCP from a `net::Url` |
 | `ZeroTierPaths` | the seam the connector reaches ZeroTier through, if the application gives it one |
 | `ZeroTierNode` (`lucent::zerotier`) | the process's one embedded libzt node on the application's ad-hoc network |
+| `Rendezvous` | the friend's reply carried to the host by Nostr relays, sealed and signed by keys from the invite |
 | `Connector` | invite → (reply) → found, every backend at once, on its own thread |
 
 The application keeps its message kinds and caps, its wording, its patience and its UI.
@@ -46,7 +47,9 @@ The application keeps its message kinds and caps, its wording, its patience and 
    and a 16-byte secret, base32 after the application's prefix.
 2. The friend pastes it and tries the host's addresses for `Patience::direct`. With no answer it
    binds a new port, gathers again, shows a reply code and sends only 3 hops out, so its NAT opens
-   and nothing reaches the host's router first. The host pastes the reply and knocks.
+   and nothing reaches the host's router first. With `ConnectorConfig::relays` a `Rendezvous` carries
+   that reply (`View::reply_left` once a relay holds it); without them, or when none takes it, the
+   host pastes it. Either way the host then knocks.
 3. `Handshake`: Hello and Welcome carry ephemeral X25519 keys sealed under HKDF(secret, label). The
    friend is connected on the Welcome; the host when the first datagram under the session keys
    opens. `SessionKeys::key(purpose, sender)` derives one key per purpose and sender.
@@ -70,6 +73,43 @@ The application keeps its message kinds and caps, its wording, its patience and 
    socket kept per friend and source port, and `source_of` turns that socket's port back into the
    friend's address for the game's hooks. A datagram is taken only from the friend's peer and only
    under its keys.
+
+## Rendezvous
+
+`ConnectorConfig::relays` names Nostr relays (`kDefaultNostrRelays` are public ones) that carry the
+friend's reply, so one code is all two players pass. Game traffic never goes through a relay: with
+no way through two strict NATs, the meeting fails.
+
+HKDF-SHA256 of the invite's secret, salted `lucent rendezvous v1`, with info `<label>\n<purpose>`,
+gives both sides three things: `sign`, a BIP-340 key; `seal`, a ChaCha20-Poly1305 key; and `slot`, 16
+bytes. The reply is a kind 30078 event signed by the first, with `d` = the slot and a 10-minute
+`expiration`, whose content is hex of a random nonce and the sealed reply code (the slot is the
+associated data). The host asks every relay each 2 s for that one author and slot.
+
+What a hostile relay or stranger can do, and what stops it:
+
+- **Read or forge a reply.** It opens and is signed only under keys from the invite's secret, 16
+  bytes of the system's generator; the signature is checked before anything else is read, and
+  `read_reply` then checks the code's own tag.
+- **Flood the slot.** The host asks for one author, whom nobody else can sign as, so a stranger's
+  events never enter the answer. A relay that answers with them anyway is cut off at
+  `kMaxRelayAnswerBytes` or `kRelayAnswerTime`, on a thread of its own, and asked again ever more
+  slowly; the other relays go on.
+- **Replay.** A reply signed more than `kReplyClockSkew` from this machine's clock is refused, and
+  each is taken once, at most eight for an invite. An old one is no use for another meeting, whose
+  secret is another.
+- **Reuse the invite.** The host stops listening once one friend is found or `Patience::invite` has
+  passed.
+- **Hold a connection open.** A TLS handshake, read or write ends within 5 s however slowly it is fed.
+
+What a relay still learns: that somebody used this kind of event, when, both players' IP addresses
+(each connects to it) and that the two belong together. It does not learn the game, the reply or
+the addresses in it. The two players themselves learn each other's IP address, as in any direct
+connection. A relay can also refuse or drop a reply, which is why several are asked.
+
+Live (2026-12-22, `lucent_p2p_rendezvous_tests --live`): relay.primal.net, relay.snort.social and
+purplerelay.com carried a reply in about 3 s, offchain.pub in 7.5 s; nostr.oxtr.dev refused it
+("blocked").
 
 ## Discovery
 
@@ -234,6 +274,9 @@ same against the Local Emulator Suite with `firebase_rules_json()` (2026-11-12).
 `lucent_p2p_nostr_relay_tests` runs the lab relay on loopback: it takes an event signed by
 rust-nostr and refuses forged, re-signed, expired and oversized ones, replaces an addressable
 event, and a Nostr directory lists, withdraws and seats a player through it.
+`lucent_p2p_rendezvous_tests` carries a reply past a dead, a silent and a flooding relay, refuses a
+stranger's, a stale, a future, a changed and another invite's, and connects two connectors whose
+direct try fails, on an invite that then admits nobody else.
 `lucent_p2p_nostr_tests` checks that same foreign event's id and signature, and
 `lucent_p2p_schnorr_tests` runs BIP-340's own vectors. Open: lobbies and letters on a live public
 relay since the contact change; the live run of 2026-11-11 below predates it. Live, `lucent_lobby_server` on this machine's LAN address serves a host and a friend

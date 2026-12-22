@@ -13,12 +13,14 @@
 #include "lucent/p2p/handshake.h"
 #include "lucent/p2p/path.h"
 #include "lucent/p2p/port_lease.h"
+#include "lucent/p2p/rendezvous.h"
 #include "lucent/p2p/zerotier_paths.h"
 #include "lucent/worker.h"
 
 // Two people getting from a code to an authenticated path, on a thread of its own: this machine's
 // reach gathered, the code shown, then the other machine found by the handshake over each backend
-// at once. The direct backend tries the host's addresses, then trades a reply code and punches;
+// at once. The direct backend tries the host's addresses, then trades a reply code, by the
+// application's relays or by hand, and punches;
 // the ZeroTier one dials the host's node on the ad-hoc network its code names.
 // The owner reads `view`, passes on a pasted reply and takes the `Connection` once `Connected`.
 // Every wait has a limit.
@@ -47,6 +49,8 @@ struct ConnectorConfig {
   CodePrefixes prefixes;
   // Separates this application's keys from another's ("opensu-online").
   std::string label;
+  // Relays that carry the friend's reply to the host; none leaves it to the players.
+  ReplyRelays relays;
 };
 
 // What a meeting ends in: the path the two found each other on, kept open for what follows.
@@ -95,6 +99,8 @@ public:
     // A strict NAT on the other side cannot reach this one: its NAT varies its mapping and the
     // code names no ZeroTier node.
     bool closed = false;
+    // A relay holds this friend's reply, so nobody need pass the code on.
+    bool reply_left = false;
   };
 
   // A host, with a fresh secret.

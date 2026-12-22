@@ -1,5 +1,6 @@
 // A TLS stream to a loopback server whose certificate a test CA signs for one name: the right
-// name and root connect and carry bytes both ways; another name, or no such root, is refused.
+// name and root connect and carry bytes both ways; another name, or no such root, is refused. A
+// server that feeds a handshake a byte at a time is given up on in the time one operation has.
 #include "lucent/p2p/tls_stream.h"
 
 #include "http_socket.h"
@@ -11,9 +12,11 @@
 #include <openssl/x509v3.h>
 
 #include <cassert>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 
 namespace {
@@ -81,30 +84,67 @@ std::string pem_of(X509 *certificate) {
   return pem;
 }
 
+// A loopback listener, and its port.
+struct Listener {
+  Listener() : socket{detail::create_tcp_socket()} {
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7F000001u);
+    const int bound = ::bind(detail::native_socket(socket),
+                             reinterpret_cast<const sockaddr *>(&address), sizeof address);
+    assert(bound == 0);
+    ::listen(detail::native_socket(socket), 4);
+    detail::SocketLength size = sizeof address;
+    ::getsockname(detail::native_socket(socket), reinterpret_cast<sockaddr *>(&address), &size);
+    port = ntohs(address.sin_port);
+  }
+  ~Listener() {
+    detail::close_socket(socket);
+  }
+  Listener(const Listener &) = delete;
+  Listener &operator=(const Listener &) = delete;
+  Listener(Listener &&) = delete;
+  Listener &operator=(Listener &&) = delete;
+
+  detail::Socket socket;
+  std::uint16_t port = 0;
+};
+
+void a_dripping_server_is_given_up_on() {
+  const Listener listener;
+  std::thread dripping{[&listener] {
+    const detail::Socket client = detail::accept_socket(listener.socket);
+    // The start of a 16 kB handshake record, then a byte of it at a time.
+    std::string_view next{"\x16\x03\x03\x40\x00", 5};
+    while (detail::send_bytes(client, next.data(), next.size()) > 0) {
+      next = "x";
+      std::this_thread::sleep_for(std::chrono::milliseconds{200});
+    }
+    detail::close_socket(client);
+  }};
+  const auto started = std::chrono::steady_clock::now();
+  std::string error;
+  const auto stream = p2p::TlsStream::connect(net::Endpoint{0x7F000001u, listener.port}, kName,
+                                              p2p::TlsTrust{}, error);
+  const auto took = std::chrono::steady_clock::now() - started;
+  assert(!stream && !error.empty());
+  assert(took < std::chrono::seconds{8});
+  dripping.join();
+}
+
 // A loopback listener that serves `rounds` TLS connections, answering "ping" with "pong".
 class Server {
 public:
   Server(X509 *certificate, EVP_PKEY *key, int rounds)
-      : context_{SSL_CTX_new(TLS_server_method())}, listener_{detail::create_tcp_socket()} {
+      : context_{SSL_CTX_new(TLS_server_method())} {
     SSL_CTX_use_certificate(context_, certificate);
     SSL_CTX_use_PrivateKey(context_, key);
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(0x7F000001u);
-    const int bound = ::bind(detail::native_socket(listener_),
-                             reinterpret_cast<const sockaddr *>(&address), sizeof address);
-    assert(bound == 0);
-    ::listen(detail::native_socket(listener_), 4);
-    detail::SocketLength size = sizeof address;
-    ::getsockname(detail::native_socket(listener_), reinterpret_cast<sockaddr *>(&address), &size);
-    port_ = ntohs(address.sin_port);
     thread_ = std::thread{[this, rounds] {
       serve(rounds);
     }};
   }
   ~Server() {
     thread_.join();
-    detail::close_socket(listener_);
     SSL_CTX_free(context_);
   }
   Server(const Server &) = delete;
@@ -113,13 +153,13 @@ public:
   Server &operator=(Server &&) = delete;
 
   std::uint16_t port() const noexcept {
-    return port_;
+    return listener_.port;
   }
 
 private:
   void serve(int rounds) {
     for (int round = 0; round < rounds; ++round) {
-      const detail::Socket client = detail::accept_socket(listener_);
+      const detail::Socket client = detail::accept_socket(listener_.socket);
       SSL *ssl = SSL_new(context_);
       SSL_set_fd(ssl, static_cast<int>(detail::native_socket(client)));
       if (SSL_accept(ssl) == 1) {
@@ -135,8 +175,7 @@ private:
   }
 
   SSL_CTX *context_;
-  detail::Socket listener_;
-  std::uint16_t port_ = 0;
+  Listener listener_;
   std::thread thread_;
 };
 
@@ -145,6 +184,7 @@ private:
 int main() {
   const bool runtime = detail::initialize_socket_runtime();
   assert(runtime);
+  a_dripping_server_is_given_up_on();
   const Key authority_key{EVP_EC_gen("P-256")};
   const Key server_key{EVP_EC_gen("P-256")};
   const Certificate authority =
