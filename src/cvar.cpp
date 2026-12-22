@@ -210,7 +210,8 @@ void register_var(VarBase &var) noexcept {
     std::abort();
   }
   var.registered_ = true;
-  var.env_name_ = var.env_override_.empty() ? derived_env_name_locked(st, var.name()) : var.env_override_;
+  var.env_name_ =
+      var.env_override_.empty() ? derived_env_name_locked(st, var.name()) : var.env_override_;
   apply_pending_locked(st, var);
 }
 

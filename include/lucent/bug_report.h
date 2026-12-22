@@ -139,8 +139,8 @@ public:
   // commit's first half: writes the report with the player's words and `pending`, files the
   // application will write into directory() later, and gives the moves that finish it. The draft
   // still owns its folder, so a draft destroyed before they run removes it. Once per draft.
-  std::optional<DeferredCommit> commit_deferred(const PlayerText &text, std::vector<Attachment> pending,
-                                                std::string &error);
+  std::optional<DeferredCommit>
+  commit_deferred(const PlayerText &text, std::vector<Attachment> pending, std::string &error);
 
   // Removes the draft's folder and everything in it. Idempotent.
   void discard();

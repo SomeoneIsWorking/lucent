@@ -33,7 +33,8 @@ int main() {
       std::cerr << "counted named the wrong number of things\n";
       ++failures;
     }
-    if (lucent::text::utf8(std::filesystem::path(u8"D\u00fcmps/Zelda 3D.cci")) != "D\xC3\xBCmps/Zelda 3D.cci") {
+    if (lucent::text::utf8(std::filesystem::path(u8"D\u00fcmps/Zelda 3D.cci")) !=
+        "D\xC3\xBCmps/Zelda 3D.cci") {
       std::cerr << "utf8 changed a path's bytes\n";
       ++failures;
     }

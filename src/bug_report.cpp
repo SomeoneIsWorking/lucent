@@ -517,8 +517,8 @@ const Report &Draft::report() const {
 }
 
 std::optional<DeferredCommit> Draft::commit_deferred(const PlayerText &text,
-                                                    std::vector<Attachment> pending,
-                                                    std::string &error) {
+                                                     std::vector<Attachment> pending,
+                                                     std::string &error) {
   if (!state_) {
     error = "this draft was already committed or discarded";
     return std::nullopt;

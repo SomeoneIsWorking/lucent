@@ -51,9 +51,9 @@ std::optional<std::filesystem::path> resolve_runtime_directory(std::string_view 
 // Activity through set_user_data_directory(). The application name is one path component.
 std::optional<std::filesystem::path> user_data_directory(std::string_view application_name);
 
-// Set the app-private root a platform shell supplies; each application name is a directory in it, so
-// several titles of one process keep their files apart. An empty path clears it.
-// Non-empty paths must be absolute and are rejected without changing the current override.
+// Set the app-private root a platform shell supplies; each application name is a directory in it,
+// so several titles of one process keep their files apart. An empty path clears it. Non-empty paths
+// must be absolute and are rejected without changing the current override.
 bool set_user_data_directory(std::filesystem::path directory);
 
 // Create the directory and parents, then apply private owner-only permissions where supported.
