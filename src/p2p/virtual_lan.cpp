@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <iterator>
 #include <string>
+#include <utility>
 
 namespace lucent::p2p {
 namespace {
@@ -37,6 +39,9 @@ std::uint16_t port_at(std::string_view in, std::size_t at) {
 }
 
 } // namespace
+
+VirtualLan::VirtualLan(GamePort game_port) : game_port_(std::move(game_port)) {
+}
 
 VirtualLan::~VirtualLan() {
   // Readers stop before the connections they read from go.
@@ -171,9 +176,17 @@ void VirtualLan::read(const StopToken &stop, Friend &peer, std::unique_ptr<Packe
 
 void VirtualLan::deliver(const net::Endpoint &from, std::uint16_t to_port,
                          std::string_view payload) {
+  if (!game_port_ || !game_port_(to_port)) {
+    return;
+  }
   const std::lock_guard lock{mutex_};
   auto known = proxy_of_.find({from.address, from.port});
   if (known == proxy_of_.end()) {
+    const auto first = proxy_of_.lower_bound({from.address, 0});
+    const auto end = proxy_of_.upper_bound({from.address, UINT16_MAX});
+    if (std::distance(first, end) >= static_cast<std::ptrdiff_t>(kVirtualLanPortsPerFriend)) {
+      return;
+    }
     std::string error;
     std::optional<net::UdpSocket> socket = net::UdpSocket::bind(0, error);
     if (!socket) {

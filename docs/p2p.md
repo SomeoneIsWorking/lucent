@@ -23,7 +23,7 @@ the core keeps the title-neutral socket pieces. The plan and its phases are
 | `Handshake`, `SessionKeys` | the one authenticated meeting over any path |
 | `ReliableLink` | ordered, capped messages over a sealed path |
 | `PathBridge` | a local process's datagrams over a path only this process can open |
-| `VirtualLan` | a LAN game's UDP to and from up to 16 friends, each shown at one 10.254.0.x address, sealed over its own connection |
+| `VirtualLan` | a LAN game's UDP to and from up to 16 friends, each shown at one 10.254.0.x address, sealed over its own connection and delivered only to a port the application says its game has open |
 | `nostr::Event`, `nostr::Relay` | NIP-01 events (canonical form, id, BIP-340 signature) and one ws/wss relay: publish to OK, query to EOSE, forged events dropped |
 | `Directory`, `Lobby` | where a game lists open lobbies (a contact key, never an invite or an address) and keeps mailboxes of sealed letters |
 | `write_letter`, `read_letter` | a short message sealed from one X25519 key to another for one purpose |

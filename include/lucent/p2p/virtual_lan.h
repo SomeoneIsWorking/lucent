@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -21,6 +22,9 @@ namespace lucent::p2p {
 // Friends' addresses on the virtual LAN start here: 10.254.0.2 upward, host byte order.
 inline constexpr std::uint32_t kVirtualLanFirstAddress = 0x0AFE0002U;
 inline constexpr std::size_t kVirtualLanMaxFriends = 16;
+// The source ports one friend may send from. Each takes a loopback socket, and the friend names
+// them, so there is an end to them.
+inline constexpr std::size_t kVirtualLanPortsPerFriend = 64;
 
 // A game that speaks UDP on a LAN, shown each connected friend as one machine on it. A datagram
 // the game sends to a friend's address, on any port, goes sealed over that friend's connection;
@@ -29,9 +33,17 @@ inline constexpr std::size_t kVirtualLanMaxFriends = 16;
 // friend's datagrams are opened under its own keys and taken only from its peer. The LAN owns each
 // connection's link purpose and sends a keepalive on it every second, which completes the host's
 // meeting and holds NAT mappings open.
+//
+// The friend names the port a datagram is for, and this machine's other programs listen on
+// 127.0.0.1 too, so a datagram is delivered only to a port the application says is its game's.
 class VirtualLan {
 public:
-  VirtualLan() = default;
+  // Whether the game has `port` open now. Asked for every datagram, on a friend's reader thread, so
+  // a port opened late or changed is followed. It must not call this LAN.
+  using GamePort = std::function<bool(std::uint16_t port)>;
+
+  // With an empty `game_port` nothing a friend sends is delivered.
+  explicit VirtualLan(GamePort game_port);
   ~VirtualLan();
   VirtualLan(const VirtualLan &) = delete;
   VirtualLan &operator=(const VirtualLan &) = delete;
@@ -70,6 +82,7 @@ private:
   void deliver(const net::Endpoint &from, std::uint16_t to_port, std::string_view payload);
   Friend *find(std::uint32_t address) const;
 
+  const GamePort game_port_;
   mutable std::mutex mutex_;
   std::vector<std::unique_ptr<Friend>> friends_;
   // Loopback port to the friend endpoint it stands for, and back.
