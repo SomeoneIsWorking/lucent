@@ -127,6 +127,24 @@ void test_fetch_reads_a_chunked_body() {
          "another transfer coding is named");
 }
 
+void test_fetch_returns_a_redirect_with_its_target() {
+  lucent::http::FetchResult result;
+  std::string error;
+  expect(fetch_scripted("HTTP/1.1 302 Found\r\nlocation: https://example.test/a?b=c\r\n"
+                        "Content-Length: 0\r\n\r\n",
+                        result, error) &&
+             result.status == 302 && result.location == "https://example.test/a?b=c",
+         "a redirect names its target, its header in any case");
+  expect(fetch_scripted("HTTP/1.1 302 Found\r\nLocation: /next\r\nTransfer-Encoding: chunked\r\n"
+                        "\r\n0\r\n\r\n",
+                        result, error) &&
+             result.location == "/next",
+         "a chunked redirect names its target as sent");
+  expect(fetch_scripted("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", result, error) &&
+             result.location.empty(),
+         "a response without the header clears the last one's target");
+}
+
 void test_websocket_exchange() {
   lucent::test::WebSocketPeer peer;
   std::thread server{[&peer] {
@@ -173,6 +191,7 @@ int main() {
     test_get_reads_a_server_response();
     test_post_sends_its_body();
     test_fetch_reads_a_chunked_body();
+    test_fetch_returns_a_redirect_with_its_target();
     test_websocket_exchange();
     test_websocket_rejects_a_wrong_accept();
     if (g_failures != 0) {

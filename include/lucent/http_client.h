@@ -19,6 +19,8 @@ namespace lucent::http {
 struct FetchResult {
   int status = 0;
   std::string body;
+  // The Location header as sent, which a redirect names its target in; empty without one.
+  std::string location;
 };
 
 inline constexpr std::size_t kMaxFetchBodyBytes = std::size_t{16} * 1024 * 1024;

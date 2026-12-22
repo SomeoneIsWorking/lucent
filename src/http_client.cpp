@@ -183,6 +183,7 @@ bool fetch(net::ByteStream &connection, std::string_view host, const FetchReques
   if (!connection.send_all(request, error) || !read_head(connection, head, error)) {
     return false;
   }
+  std::string location = header_value(head, "Location").value_or(std::string{});
   if (const auto encoding = header_value(head, "Transfer-Encoding")) {
     if (lowercase(*encoding) != "chunked") {
       error = "unsupported transfer encoding " + *encoding;
@@ -195,6 +196,7 @@ bool fetch(net::ByteStream &connection, std::string_view host, const FetchReques
     }
     result.status = head.status;
     result.body = std::move(*body);
+    result.location = std::move(location);
     return true;
   }
   std::optional<std::size_t> length;
@@ -227,6 +229,7 @@ bool fetch(net::ByteStream &connection, std::string_view host, const FetchReques
   }
   result.status = head.status;
   result.body = std::move(response);
+  result.location = std::move(location);
   return true;
 }
 
