@@ -3,7 +3,7 @@
 #include "lucent/log.h"
 
 #include <cstdlib>
-#include <format>
+#include <string>
 
 namespace lucent::perf {
 
@@ -84,13 +84,15 @@ void OperationMeter::report() const {
   }
   const bool instructions = clock_.unit() == WorkUnit::instructions;
   const char *unit = instructions ? "insn" : "cpu-ns";
-  info("perf", "ops run-end: {} frames, {}; self excludes nested operations", frames_,
-       instructions ? "user instructions retired"
-                    : "thread CPU time ns (fallback: no instruction counter opens here; moves "
-                      "with load and clock speed)");
+  log(Level::Info, "perf",
+      "ops run-end: " + std::to_string(frames_) + " frames, " +
+          (instructions ? "user instructions retired"
+                        : "thread CPU time ns (fallback: no instruction counter opens here; moves "
+                          "with load and clock speed)") +
+          "; self excludes nested operations");
   const auto line = [&](const std::string &name, const char *what, const CountHistogram &work,
                         const char *work_unit, const char *per) {
-    log_line(std::format("op {} {}", name, what), work, work_unit, per);
+    log_line("op " + name + " " + what, work, work_unit, per);
   };
   for (const Record &record : records_) {
     line(record.name, "self", record.self, unit, "call");

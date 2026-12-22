@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <string>
 
 namespace lucent::perf {
 
@@ -50,8 +51,18 @@ std::uint64_t CountHistogram::percentile(double fraction) const {
 
 void log_line(std::string_view name, const CountHistogram &histogram, std::string_view unit,
               std::string_view per) {
-  info("perf", "{}: p50 {} p99 {} max {} {}/{}, total {} {}", name, histogram.percentile(0.5),
-       histogram.percentile(0.99), histogram.max(), unit, per, histogram.total(), unit);
+  // Plain text: this file also compiles where the standard library has no <format>.
+  std::string line{name};
+  const auto add = [&line](std::string_view label, std::uint64_t value) {
+    line.append(label).append(std::to_string(value));
+  };
+  add(": p50 ", histogram.percentile(0.5));
+  add(" p99 ", histogram.percentile(0.99));
+  add(" max ", histogram.max());
+  line.append(" ").append(unit).append("/").append(per);
+  add(", total ", histogram.total());
+  line.append(" ").append(unit);
+  log(Level::Info, "perf", line);
 }
 
 } // namespace lucent::perf
