@@ -33,6 +33,11 @@ struct CertificateFree {
     X509_free(certificate);
   }
 };
+struct NameFree {
+  void operator()(X509_NAME *name) const {
+    X509_NAME_free(name);
+  }
+};
 using Key = std::unique_ptr<EVP_PKEY, KeyFree>;
 using Certificate = std::unique_ptr<X509, CertificateFree>;
 
@@ -44,10 +49,12 @@ Certificate certificate_for(const char *common_name, EVP_PKEY *key, X509 *issuer
   X509_gmtime_adj(X509_getm_notBefore(made.get()), -60);
   X509_gmtime_adj(X509_getm_notAfter(made.get()), 3600);
   X509_set_pubkey(made.get(), key);
-  X509_NAME *name = X509_get_subject_name(made.get());
-  X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
+  // OpenSSL 4 hands a certificate's own name out for reading only.
+  const std::unique_ptr<X509_NAME, NameFree> name{X509_NAME_new()};
+  X509_NAME_add_entry_by_txt(name.get(), "CN", MBSTRING_ASC,
                              reinterpret_cast<const unsigned char *>(common_name), -1, -1, 0);
-  X509_set_issuer_name(made.get(), issuer != nullptr ? X509_get_subject_name(issuer) : name);
+  X509_set_subject_name(made.get(), name.get());
+  X509_set_issuer_name(made.get(), issuer != nullptr ? X509_get_subject_name(issuer) : name.get());
   X509V3_CTX context;
   X509V3_set_ctx_nodb(&context);
   X509V3_set_ctx(&context, issuer != nullptr ? issuer : made.get(), made.get(), nullptr, nullptr,
