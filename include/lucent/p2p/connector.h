@@ -123,6 +123,8 @@ private:
   void run(const StopToken &stop);
   bool find(const StopToken &stop, std::unique_ptr<UdpPath> &path, DirectGathered &gathered);
   std::unique_ptr<Path> open_zerotier();
+  // Leaves a reply that says both NATs vary, so the host need not wait its invite out.
+  void tell_host_no_way(const StopToken &stop, const DirectReach &reach);
   void connect(std::unique_ptr<Path> path, const Found &found, std::unique_ptr<PortLease> lease);
   void fail(Failure failure);
   void show(Step step);

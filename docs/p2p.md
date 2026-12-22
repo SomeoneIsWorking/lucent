@@ -78,7 +78,8 @@ The application keeps its message kinds and caps, its wording, its patience and 
 
 `ConnectorConfig::relays` names Nostr relays (`kDefaultNostrRelays` are public ones) that carry the
 friend's reply, so one code is all two players pass. Game traffic never goes through a relay: with
-no way through two strict NATs, the meeting fails.
+no way through two strict NATs, the meeting fails: the friend knows after its direct try and leaves a
+reply that says so, and the host fails on reading it.
 
 HKDF-SHA256 of the invite's secret, salted `lucent rendezvous v1`, with info `<label>\n<purpose>`,
 gives both sides three things: `sign`, a BIP-340 key; `seal`, a ChaCha20-Poly1305 key; and `slot`, 16

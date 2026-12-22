@@ -159,7 +159,12 @@ inline bool set_nonblocking(Socket socket) {
   return ioctlsocket(native_socket(socket), FIONBIO, &on) == 0;
 #else
   const int flags = fcntl(native_socket(socket), F_GETFL);
-  return flags >= 0 && fcntl(native_socket(socket), F_SETFL, flags | O_NONBLOCK) == 0;
+  if (flags < 0) {
+    return false;
+  }
+  const unsigned int without_waiting =
+      static_cast<unsigned int>(flags) | static_cast<unsigned int>(O_NONBLOCK);
+  return fcntl(native_socket(socket), F_SETFL, static_cast<int>(without_waiting)) == 0;
 #endif
 }
 

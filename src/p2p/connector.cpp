@@ -1,5 +1,6 @@
 #include "lucent/p2p/connector.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -15,6 +16,8 @@ using namespace std::chrono_literals;
 // Keeps the NAT's mapping alive while a code is out.
 constexpr auto kStunKeepEvery = 15s;
 constexpr auto kStepWait = 50ms;
+// A friend with no way through tries this long to let the host know.
+constexpr auto kTellHostWithin = 15s;
 
 std::vector<PathAddress> path_addresses(const DirectReach &reach) {
   std::vector<PathAddress> out;
@@ -154,6 +157,19 @@ void Connector::connect(std::unique_ptr<Path> path, const Found &found,
               backend == Backend::Direct ? "connected directly" : "connected over ZeroTier");
 }
 
+void Connector::tell_host_no_way(const StopToken &stop, const DirectReach &reach) {
+  if (config_.relays.urls.empty()) {
+    return;
+  }
+  Descriptor own;
+  own.direct = reach;
+  const Rendezvous rendezvous{config_.relays, write_reply(own, invite_.secret, config_.prefixes),
+                              invite_.secret, config_.label};
+  for (const Clock::time_point until = Clock::now() + kTellHostWithin;
+       !rendezvous.left() && Clock::now() < until && !stop.sleep_for(kStepWait);) {
+  }
+}
+
 bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
                      DirectGathered &gathered) {
   const bool host = role_ == Role::Host;
@@ -194,6 +210,8 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
   std::optional<Rendezvous> rendezvous;
   bool replying = false;
   bool punching = false;
+  // A relay holds this friend's reply.
+  bool told = false;
   if (host) {
     invite_.descriptor.direct = gathered.reach;
     if (zerotier_path) {
@@ -244,6 +262,10 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
         lucent::log(Level::Warn, "p2p", "the reply a relay carried does not read");
       }
       if (const std::optional<Descriptor> reply = take_reply(); reply && reply->direct) {
+        if (gathered.reach.varying && reply->direct->varying && !zerotier) {
+          fail(Failure::Unreachable);
+          return false;
+        }
         handshake->aim(path_addresses(*reply->direct));
         punching = true;
         until = now + config_.patience.punch;
@@ -254,6 +276,7 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
       if (gathered.reach.varying && invite_.descriptor.direct->varying) {
         if (!zerotier) {
           fail(Failure::Unreachable);
+          tell_host_no_way(stop, gathered.reach);
           return false;
         }
         // Neither NAT keeps a mapping a punch can use; ZeroTier is the way left.
@@ -273,10 +296,13 @@ bool Connector::find(const StopToken &stop, std::unique_ptr<UdpPath> &path,
       own.direct = gathered.reach;
       const std::string reply = write_reply(own, invite_.secret, config_.prefixes);
       if (!config_.relays.urls.empty()) {
-        rendezvous.emplace(config_.relays, invite_.secret, config_.label, reply);
+        rendezvous.emplace(config_.relays, reply, invite_.secret, config_.label);
       }
       offer(reply, gathered.reach.varying, Step::Replying);
-    } else if (rendezvous && rendezvous->left()) {
+    } else if (!told && rendezvous && rendezvous->left()) {
+      told = true;
+      // The host reads it within seconds and punches; past that there is no way through.
+      until = std::min(until, now + 2 * config_.patience.punch);
       const std::lock_guard lock{mutex_};
       view_.reply_left = true;
     }

@@ -16,3 +16,7 @@ check before it reached the code was put right.
   (`src/p2p/tls_stream.cpp`), which verifies the server's name, so its replacement must be shown to refuse
   a certificate of another name.
 - List them: `ctest --test-dir build/agent -R '^cpp_quality$' --output-on-failure`.
+
+2026-12-22: `SSL_set1_host` is gone; the name goes into the connection's verify parameters, and
+`lucent_p2p_tls_stream_tests` refuses a certificate of another name. 15 findings are left, none in
+`connector`, `rendezvous`, `nostr` or `tls_stream`.

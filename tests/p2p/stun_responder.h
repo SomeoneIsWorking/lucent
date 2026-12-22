@@ -11,11 +11,12 @@
 
 namespace lucent::p2p::test {
 
-// A STUN server on loopback that answers each Binding request with XOR-MAPPED-ADDRESS.
+// A STUN server on loopback that answers each Binding request with XOR-MAPPED-ADDRESS,
+// `ports_on` above the sender's own port, as a NAT that maps each destination anew shows.
 class StunResponder {
 public:
-  StunResponder() : socket_{bound()} {
-    thread_ = std::thread{[this] {
+  explicit StunResponder(std::uint16_t ports_on = 0) : socket_{bound()} {
+    thread_ = std::thread{[this, ports_on] {
       std::vector<char> buffer(2048);
       while (!stop_) {
         net::Endpoint from;
@@ -28,12 +29,12 @@ public:
         answer[1] = 0x01;
         answer[2] = 0;
         answer[3] = 12;
-        const std::uint16_t port = from.port ^ 0x2112u;
+        const auto port = static_cast<std::uint16_t>((0u + from.port + ports_on) ^ 0x2112u);
         const std::uint32_t address = from.address ^ 0x2112A442u;
         answer += std::string{"\x00\x20\x00\x08\x00\x01", 6};
         answer.push_back(static_cast<char>(port >> 8u));
         answer.push_back(static_cast<char>(port & 0xFFu));
-        for (int shift = 24; shift >= 0; shift -= 8) {
+        for (const unsigned int shift : {24u, 16u, 8u, 0u}) {
           answer.push_back(static_cast<char>((address >> shift) & 0xFFu));
         }
         socket_.send(from, answer);

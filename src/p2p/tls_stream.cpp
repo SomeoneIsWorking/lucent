@@ -54,6 +54,13 @@ std::string openssl_error(std::string_view what) {
 // The longest a handshake, a read or a write takes in all, however slowly the server feeds it.
 constexpr std::chrono::milliseconds kOperationTime{5000};
 
+// The server's certificate must name `host`, a name or an address.
+bool expect_name(SSL *ssl, const std::string &host) {
+  X509_VERIFY_PARAM *check = SSL_get0_param(ssl);
+  return X509_VERIFY_PARAM_set1_ip_asc(check, host.c_str()) == 1 ||
+         X509_VERIFY_PARAM_set1_host(check, host.c_str(), host.size()) == 1;
+}
+
 struct Outcome {
   int result = 0;
   // SSL_get_error's reason when `result` is not positive; WANT_READ or WANT_WRITE once time is up.
@@ -197,7 +204,7 @@ std::unique_ptr<TlsStream> TlsStream::connect(const net::Endpoint &at, std::stri
   if (!session->ssl ||
       SSL_set_fd(session->ssl.get(), static_cast<int>(session->tcp->native())) != 1 ||
       SSL_set_tlsext_host_name(session->ssl.get(), host.c_str()) != 1 ||
-      SSL_set1_host(session->ssl.get(), host.c_str()) != 1) {
+      !expect_name(session->ssl.get(), host)) {
     error = openssl_error("TLS setup failed");
     return nullptr;
   }

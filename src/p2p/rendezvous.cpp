@@ -137,7 +137,7 @@ struct Rendezvous::Shared {
 
   // Runs `visit` against each relay on a thread of its own, so one that stalls holds up no other:
   // again on the same connection until it says it is done, reconnecting ever slower when it fails.
-  template <typename Visit> void each_relay(Visit visit) {
+  template <typename Visit> void each_relay(const Visit &visit) {
     workers.reserve(relays.urls.size());
     for (const std::string &url : relays.urls) {
       workers.emplace_back([this, url, visit](const StopToken &stop) {
@@ -245,8 +245,8 @@ Rendezvous::Rendezvous(const ReplyRelays &relays, std::span<const std::uint8_t> 
   });
 }
 
-Rendezvous::Rendezvous(const ReplyRelays &relays, std::span<const std::uint8_t> secret,
-                       std::string_view label, std::string_view reply)
+Rendezvous::Rendezvous(const ReplyRelays &relays, std::string_view reply,
+                       std::span<const std::uint8_t> secret, std::string_view label)
     : shared_{std::make_unique<Shared>(relays, secret, label)} {
   if (reply.empty() || reply.size() > kMaxReplyBytes) {
     throw std::invalid_argument{"a relay carries a reply of 1 to 512 bytes"};

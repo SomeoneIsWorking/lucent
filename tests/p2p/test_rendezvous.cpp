@@ -2,8 +2,8 @@
 // can read; a stranger who sees the relay's traffic can neither replace nor flood it; a stale, a
 // future, a re-signed and another invite's reply are refused; relays that stall, flood or are not
 // there hold nothing up; and two connectors whose direct try fails meet by it alone, on an invite
-// that then works for nobody else. `--live` carries random bytes through each default public relay
-// instead and says which held them.
+// that then works for nobody else; two whose NATs both vary are both told in seconds. `--live`
+// carries random bytes through each default public relay instead and says which held them.
 #include "lucent/p2p/rendezvous.h"
 
 #include "lucent/http.h"
@@ -14,6 +14,7 @@
 #include "lucent/p2p/nostr_relay.h"
 #include "lucent/p2p/reliable_link.h"
 #include "lucent/text.h"
+#include "p2p/stun_responder.h"
 #include "lucent/websocket.h"
 
 #include <atomic>
@@ -62,6 +63,19 @@ private:
   lucent::http::Server server_;
 };
 
+std::optional<std::string> arrival(Rendezvous &host) {
+  std::optional<std::string> reply;
+  wait_until([&] {
+    reply = host.take();
+    return reply.has_value();
+  });
+  return reply;
+}
+
+bool taken(Rendezvous &host) {
+  return host.take().has_value();
+}
+
 std::vector<nostr::Event> held(nostr::RelayStore &store) {
   std::string error;
   const std::optional<lucent::json::Value> all = lucent::json::parse("[{}]", error);
@@ -100,18 +114,15 @@ void a_reply_reaches_the_host_once() {
   const ReplyRelays relays{{"ws://127.0.0.1:9", server.url()}, {}};
   const crypto::Bytes secret = crypto::random_bytes(16);
   Rendezvous host{relays, secret, kLabel};
-  Rendezvous guest{relays, secret, kLabel, kReply};
+  Rendezvous guest{relays, kReply, secret, kLabel};
   assert(wait_until([&] {
     return guest.left();
   }));
-  std::optional<std::string> reply;
-  assert(wait_until([&] {
-    reply = host.take();
-    return reply.has_value();
-  }));
+  const std::optional<std::string> reply = arrival(host);
   assert(reply == kReply);
   std::this_thread::sleep_for(2500ms);
-  assert(!host.take());
+  const bool again = taken(host);
+  assert(!again);
 
   // What the relay holds names neither the reply, the application nor the secret.
   const std::vector<nostr::Event> events = held(store);
@@ -133,16 +144,15 @@ void a_stranger_cannot_file_or_flood() {
   std::string reason;
   for (int count = 0; count < 300; ++count) {
     const crypto::Bytes stranger = crypto::random_bytes(16);
-    assert(store.accept(reply_event(stranger, stranger, secret, now + 60), reason));
+    const bool filed = store.accept(reply_event(stranger, stranger, secret, now + 60), reason);
+    assert(filed);
   }
-  assert(store.accept(reply_event(secret, secret, secret, now), reason));
+  const bool filed = store.accept(reply_event(secret, secret, secret, now), reason);
+  assert(filed);
   Rendezvous host{ReplyRelays{{server.url()}, {}}, secret, kLabel};
-  std::optional<std::string> reply;
-  assert(wait_until([&] {
-    reply = host.take();
-    return reply.has_value();
-  }));
-  assert(reply == kReply && !host.take());
+  const std::optional<std::string> reply = arrival(host);
+  const bool again = taken(host);
+  assert(reply == kReply && !again);
 }
 
 // A relay that answers every query with `events`, whatever was asked.
@@ -188,7 +198,8 @@ void a_lying_relay_gives_nothing() {
   assert(wait_until([&] {
     return asked >= 2;
   }));
-  assert(!host.take());
+  const bool again = taken(host);
+  assert(!again);
 }
 
 void hostile_relays_hold_nothing_up() {
@@ -214,12 +225,8 @@ void hostile_relays_hold_nothing_up() {
   const auto started = Clock::now();
   {
     Rendezvous host{relays, secret, kLabel};
-    Rendezvous guest{ReplyRelays{{honest.url()}, {}}, secret, kLabel, kReply};
-    std::optional<std::string> reply;
-    assert(wait_until([&] {
-      reply = host.take();
-      return reply.has_value();
-    }));
+    Rendezvous guest{ReplyRelays{{honest.url()}, {}}, kReply, secret, kLabel};
+    const std::optional<std::string> reply = arrival(host);
     assert(reply == kReply);
   }
   assert(Clock::now() - started < 14s);
@@ -296,7 +303,7 @@ int live() {
     const std::string reply = lucent::text::hex(crypto::random_bytes(40));
     const auto started = Clock::now();
     Rendezvous host{relay, secret, kLabel};
-    Rendezvous guest{relay, secret, kLabel, reply};
+    Rendezvous guest{relay, reply, secret, kLabel};
     std::optional<std::string> arrived;
     const bool came = wait_until(
         [&] {
@@ -313,6 +320,36 @@ int live() {
   return carried > 0 ? 0 : 1;
 }
 
+// Two STUN servers that each see another port, as a NAT that varies its mapping shows.
+void two_strict_networks_both_hear_it_at_once() {
+  nostr::RelayStore store;
+  RelayServer server{[&store](lucent::http::WebSocket &socket) {
+    store.serve(socket);
+  }};
+  const test::StunResponder first;
+  const test::StunResponder second{1};
+  ConnectorConfig config = loopback_config(server.url());
+  config.direct.stun_servers = first.address() + "," + second.address();
+  const auto started = Clock::now();
+  Connector host{config};
+  assert(wait_until([&] {
+    return host.view().step == Connector::Step::Inviting;
+  }));
+  CodeProblem problem{};
+  std::optional<Invite> invite = read_invite(host.view().code, {"TST", "TSR"}, problem);
+  assert(invite && invite->descriptor.direct && invite->descriptor.direct->varying);
+  invite->descriptor.direct->port = 9;
+  invite->descriptor.direct->publics.clear();
+  Connector guest{config, *invite};
+  assert(wait_until([&] {
+    return host.view().step == Connector::Step::Failed;
+  }));
+  assert(guest.view().step == Connector::Step::Failed);
+  assert(host.view().failure == Connector::Failure::Unreachable &&
+         guest.view().failure == Connector::Failure::Unreachable);
+  assert(Clock::now() - started < 12s);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -324,6 +361,7 @@ int main(int argc, char **argv) {
   a_lying_relay_gives_nothing();
   hostile_relays_hold_nothing_up();
   connectors_meet_by_a_carried_reply_and_the_invite_is_spent();
+  two_strict_networks_both_hear_it_at_once();
   std::puts("lucent p2p rendezvous tests passed");
   return 0;
 }

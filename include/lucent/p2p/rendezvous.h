@@ -43,8 +43,8 @@ public:
              std::string_view label);
   // The friend: leaves `reply` with every relay, trying again until one takes it or destroyed.
   // Throws std::invalid_argument for a reply past kMaxReplyBytes.
-  Rendezvous(const ReplyRelays &relays, std::span<const std::uint8_t> secret,
-             std::string_view label, std::string_view reply);
+  Rendezvous(const ReplyRelays &relays, std::string_view reply,
+             std::span<const std::uint8_t> secret, std::string_view label);
   // Stops within the wait a relay is in, a few seconds at most.
   ~Rendezvous();
   Rendezvous(const Rendezvous &) = delete;
