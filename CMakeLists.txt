@@ -9,7 +9,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(LUCENT_FORMAT_BACKEND "auto" CACHE STRING "Logger formatter: auto, std, fmt, or none")
 set_property(CACHE LUCENT_FORMAT_BACKEND PROPERTY STRINGS auto std fmt none)
 if(LUCENT_FORMAT_BACKEND STREQUAL "fmt")
-  find_package(fmt CONFIG REQUIRED)
+  if(NOT TARGET fmt::fmt)  # a consumer that builds fmt itself gives its own
+    find_package(fmt CONFIG REQUIRED)
+  endif()
 elseif(NOT LUCENT_FORMAT_BACKEND STREQUAL "auto" AND
        NOT LUCENT_FORMAT_BACKEND STREQUAL "std" AND
        NOT LUCENT_FORMAT_BACKEND STREQUAL "none")

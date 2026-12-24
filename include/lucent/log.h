@@ -168,7 +168,9 @@ template <class... Args> std::string format(FormatString<Args...> fmt, Args &&..
 #endif
 
 // What a level helper emits: a formatter that throws is reported in the line, never to the caller.
+// A consumer built without exceptions has nothing to catch.
 template <class... Args> std::string message(FormatString<Args...> fmt, Args &&...args) {
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
   try {
     return detail::format(fmt, std::forward<Args>(args)...);
   } catch (const std::exception &failure) { // format_error, or a locale facet's bad_cast
@@ -178,6 +180,9 @@ template <class... Args> std::string message(FormatString<Args...> fmt, Args &&.
     return std::string("format failed (") + failure.what() +
            "): " + std::string(text.data(), text.size());
   }
+#else
+  return detail::format(fmt, std::forward<Args>(args)...);
+#endif
 }
 } // namespace detail
 
