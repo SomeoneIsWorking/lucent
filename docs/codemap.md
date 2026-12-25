@@ -113,5 +113,6 @@ tools/           non-mutating Python quality and structure gates
 - Extract a user-selected ZIP install safely: `lucent::zip::extract_unique_install` in
   `include/lucent/zip.h` searches direct entries and one nested ZIP through a consumer-owned content
   matcher, then atomically publishes the archive level containing the unique match. Use
-  `extract_archive` when discovery is not needed; `extract_install` remains the exact-basename
+  `extract_archive` when discovery is not needed; symbolic links are made after every file, and an archive
+  with one that could lead out is refused (`stays_inside` in `src/zip.cpp`, `tests/test_zip_links.cpp`); `extract_install` remains the exact-basename
   convenience path.

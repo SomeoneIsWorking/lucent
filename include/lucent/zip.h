@@ -26,11 +26,13 @@ using ContentMatcher = std::function<bool(std::string_view, std::span<const std:
 using ProgressCallback = std::function<void(std::uint64_t, std::uint64_t)>;
 
 // Extract every regular file from a validated archive. The returned paths are inside destination
-// and preserve their archive-relative layout. The caller supplies a fresh destination so it can
-// validate title-specific identity and atomically accept or discard the complete preparation.
-// File inputs use bounded random-access reads and streaming decompression, including on browser
-// filesystems where mmap would copy the entire archive. Working buffers do not scale with archive
-// or entry bytes; directory metadata remains bounded by the archive/entry-count limits.
+// and preserve their archive-relative layout. Symbolic links are made too, but not returned and
+// never matched; one that could lead out of destination makes the whole archive refused, and so
+// does a system that cannot make links. The caller supplies a fresh destination so it can validate
+// title-specific identity and atomically accept or discard the complete preparation. File inputs
+// use bounded random-access reads and streaming decompression, including on browser filesystems
+// where mmap would copy the entire archive. Working buffers do not scale with archive or entry
+// bytes; directory metadata remains bounded by the archive/entry-count limits.
 bool extract_archive(const std::filesystem::path &archive, const std::filesystem::path &destination,
                      std::vector<std::filesystem::path> &files, std::string &error,
                      ExtractionLimits limits = {});

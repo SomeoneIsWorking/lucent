@@ -58,6 +58,16 @@ bool safe_name(std::string_view name) {
   return name.back() != '/';
 }
 
+// The upper half of a Unix archiver's external attributes is the file's mode.
+bool is_link(const std::array<std::uint8_t, 46> &header) {
+  constexpr unsigned kUnix = 3;
+  constexpr unsigned kMac = 19;
+  constexpr std::uint32_t kTypeMask = 0170000;
+  constexpr std::uint32_t kLinkType = 0120000;
+  const unsigned host = static_cast<unsigned>(u16(header, 4)) >> 8U;
+  return (host == kUnix || host == kMac) && ((u32(header, 38) >> 16U) & kTypeMask) == kLinkType;
+}
+
 std::string normalized_name(std::string_view name) {
   if (!name.empty() && name.back() == '/') {
     name.remove_suffix(1);
@@ -210,6 +220,7 @@ bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLi
     entry.compressed_size = u32(header, 20);
     entry.uncompressed_size = u32(header, 24);
     entry.local_offset = u32(header, 42);
+    entry.link = is_link(header);
     if (entry.compressed_size == std::numeric_limits<std::uint32_t>::max() ||
         entry.uncompressed_size == std::numeric_limits<std::uint32_t>::max() ||
         entry.local_offset == std::numeric_limits<std::uint32_t>::max()) {
@@ -231,6 +242,10 @@ bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLi
                   : std::string_view(entry.name);
     if (!safe_name(checked_name)) {
       error = "archive contains an unsafe path";
+      return false;
+    }
+    if (directory && entry.link) {
+      error = "archive contains a link that is also a directory";
       return false;
     }
     if (!names.insert(normalized_name(entry.name)).second) {

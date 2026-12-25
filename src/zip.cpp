@@ -19,6 +19,10 @@ struct Candidate {
 
 enum class Publication : std::uint8_t { Atomic, Unpublished };
 
+bool is_file(const Entry &entry) {
+  return entry.name.back() != '/' && !entry.link;
+}
+
 bool notify_progress(const ProgressCallback &callback, std::uint64_t done, std::uint64_t total,
                      std::string &error) {
   if (!callback) {
@@ -33,6 +37,59 @@ bool notify_progress(const ProgressCallback &callback, std::uint64_t done, std::
     error = "archive extraction progress callback failed";
   }
   return false;
+}
+
+// Whether a link in a folder `depth` levels below the root stays inside with this target. Its ".."
+// come first, where the folders above the link are real ones; behind a name, which may be another
+// link, they could lead anywhere. A name can only lead to a file, a folder or a link that was
+// checked like this one.
+bool stays_inside(std::string_view target, std::ptrdiff_t depth) {
+  if (target.empty() || target.front() == '/' ||
+      target.find_first_of(std::string_view{"\\:\0", 3}) != std::string_view::npos) {
+    return false;
+  }
+  bool named = false;
+  std::size_t start = 0;
+  while (start <= target.size()) {
+    const std::size_t end = std::min(target.find('/', start), target.size());
+    const std::string_view part = target.substr(start, end - start);
+    if (part == "..") {
+      if (named || --depth < 0) {
+        return false;
+      }
+    } else if (!part.empty() && part != ".") {
+      named = true;
+    }
+    start = end + 1;
+  }
+  return true;
+}
+
+bool make_link(ArchiveReader &bytes, const Entry &entry, const std::filesystem::path &staging,
+               std::string &error) {
+  constexpr std::uint32_t kLongestTarget = 4096;
+  Bytes content;
+  if (entry.uncompressed_size > kLongestTarget) {
+    error = "archive contains a link with an overlong target: " + entry.name;
+    return false;
+  }
+  if (!unpack_entry(bytes, entry, content, error)) {
+    return false;
+  }
+  const std::string target(content.begin(), content.end());
+  if (!stays_inside(target, std::count(entry.name.begin(), entry.name.end(), '/'))) {
+    error = "archive contains a link that leads out of it: " + entry.name;
+    return false;
+  }
+  std::error_code filesystem_error;
+  std::filesystem::create_symlink(target, staging / std::filesystem::path(entry.name),
+                                  filesystem_error);
+  if (filesystem_error) {
+    error = "could not create extracted archive link: " + entry.name + ": " +
+            filesystem_error.message();
+    return false;
+  }
+  return true;
 }
 
 bool write_entries(ArchiveReader &bytes, const std::vector<Entry> &archive_entries,
@@ -64,6 +121,9 @@ bool write_entries(ArchiveReader &bytes, const std::vector<Entry> &archive_entri
       error = "could not create extracted archive directory: " + output_path.parent_path().string();
       return false;
     }
+    if (entry.link) {
+      continue;
+    }
     std::ofstream output(output_path, std::ios::binary | std::ios::trunc);
     if (!output) {
       error = "could not create extracted archive file: " + output_path.string();
@@ -94,6 +154,12 @@ bool write_entries(ArchiveReader &bytes, const std::vector<Entry> &archive_entri
     output.close();
     if (!output) {
       error = "could not finish extracted archive file: " + output_path.string();
+      return false;
+    }
+  }
+  // Last, when every folder and file is there: nothing is ever written through a link.
+  for (const Entry &entry : archive_entries) {
+    if (entry.link && !make_link(bytes, entry, staging, error)) {
       return false;
     }
   }
@@ -152,7 +218,7 @@ bool extract_entries(ArchiveReader &bytes, const std::vector<Entry> &archive_ent
 
   std::vector<std::filesystem::path> published;
   for (const Entry &entry : archive_entries) {
-    if (entry.name.back() != '/') {
+    if (is_file(entry)) {
       published.push_back(destination / std::filesystem::path(entry.name));
     }
   }
@@ -207,7 +273,7 @@ bool inspect_inner_archive(ArchiveReader &inner_bytes, const ContentMatcher &mat
     if (!unpack_entry(inner_bytes, entry, content, error)) {
       return false;
     }
-    if (entry.name.back() == '/') {
+    if (!is_file(entry)) {
       continue;
     }
     if (zip_candidate(entry, content)) {
@@ -243,7 +309,7 @@ bool extract_unique_install_impl(ArchiveReader &archive, const std::filesystem::
     if (!unpack_entry(archive, entry, content, error)) {
       return false;
     }
-    if (entry.name.back() == '/') {
+    if (!is_file(entry)) {
       continue;
     }
     if (!zip_candidate(entry, content)) {
@@ -336,7 +402,7 @@ bool read_single_entry(std::span<const std::uint8_t> archive, std::vector<std::u
   }
   const Entry *file = nullptr;
   for (const Entry &entry : archive_entries) {
-    if (entry.name.back() == '/') {
+    if (!is_file(entry)) {
       continue;
     }
     if (file != nullptr) {
@@ -446,7 +512,7 @@ bool extract_install_impl(InstallPaths paths, std::string_view required_name,
   }
   const auto matches = std::count_if(
       archive_entries.begin(), archive_entries.end(), [required_name](const Entry &entry) {
-        return entry.name.back() != '/' &&
+        return is_file(entry) &&
                equal_name(std::filesystem::path(entry.name).filename().string(), required_name);
       });
   if (matches != 1) {

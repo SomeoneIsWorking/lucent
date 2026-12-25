@@ -17,6 +17,8 @@ struct Entry {
   std::uint32_t compressed_size = 0;
   std::uint32_t uncompressed_size = 0;
   std::uint32_t local_offset = 0;
+  // A symbolic link, whose content is its target.
+  bool link = false;
 };
 bool equal_name(std::string_view left, std::string_view right);
 bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLimits &limits,

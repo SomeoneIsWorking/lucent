@@ -121,7 +121,7 @@ void large_sparse_archive() {
   const std::filesystem::path destination = "zip-stream-output";
   constexpr std::uint64_t central_at = 1536ULL * 1024 * 1024;
   std::vector<unsigned char> local, central;
-  entry(local, central, "deep/Game.exe", "streamed identity", 8);
+  entry(local, central, {"deep/Game.exe", "streamed identity", 8});
   std::vector<unsigned char> end;
   u32(end, 0x06054b50);
   u16(end, 0);

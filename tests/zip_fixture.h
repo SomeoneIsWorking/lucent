@@ -35,8 +35,16 @@ inline std::vector<unsigned char> deflate_raw(std::string_view input) {
   return output;
 }
 
+struct FixtureEntry {
+  std::string name;
+  std::string content;
+  unsigned method = 0;
+  unsigned mode = 0;
+};
+
 inline void entry(std::vector<unsigned char> &archive, std::vector<unsigned char> &central,
-                  std::string_view name, std::string_view content, unsigned method) {
+                  const FixtureEntry &fixture) {
+  const auto &[name, content, method, mode] = fixture;
   const auto compressed = method == 8 ? deflate_raw(content)
                                       : std::vector<unsigned char>(content.begin(), content.end());
   const unsigned crc = crc32(0, reinterpret_cast<const Bytef *>(content.data()), content.size());
@@ -55,8 +63,9 @@ inline void entry(std::vector<unsigned char> &archive, std::vector<unsigned char
   archive.insert(archive.end(), name.begin(), name.end());
   archive.insert(archive.end(), compressed.begin(), compressed.end());
 
+  constexpr unsigned made_on_unix = 3u << 8u;
   u32(central, 0x02014b50);
-  u16(central, 20);
+  u16(central, made_on_unix | 20u);
   u16(central, 20);
   u16(central, 0);
   u16(central, method);
@@ -70,22 +79,18 @@ inline void entry(std::vector<unsigned char> &archive, std::vector<unsigned char
   u16(central, 0);
   u16(central, 0);
   u16(central, 0);
-  u32(central, 0);
+  u32(central, mode << 16u);
   u32(central, local_offset);
   central.insert(central.end(), name.begin(), name.end());
 }
 
-struct FixtureEntry {
-  std::string name;
-  std::string content;
-  unsigned method = 0;
-};
+inline constexpr unsigned link_mode = 0120777;
 
 inline std::vector<unsigned char> make_archive(std::initializer_list<FixtureEntry> entries) {
   std::vector<unsigned char> archive;
   std::vector<unsigned char> central;
   for (const auto &fixture : entries) {
-    entry(archive, central, fixture.name, fixture.content, fixture.method);
+    entry(archive, central, fixture);
   }
   const unsigned central_offset = archive.size();
   archive.insert(archive.end(), central.begin(), central.end());
