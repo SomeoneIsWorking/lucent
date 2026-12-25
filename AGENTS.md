@@ -49,6 +49,8 @@ is dependency-free; optional `lucent::zip` adds zlib-backed archive extraction a
 - `file_store` owns asynchronous immutable backing files under a caller-supplied trusted parent,
   aggregate byte/count budgets, private child ownership, and terminal cleanup after consumers have
   released their native file handles. It does not own media formats or player policy.
+- `wine_prefix` (optional, `LUCENT_BUILD_WINE_PREFIX`) owns what keeps a player's saves and games' settings in place
+  when a Wine prefix changes its Wine. Consumers own which prefix and Wine a game gets, and starting them.
 - `zip` owns safe ZIP entry discovery, bounded extraction, and exactly-one candidate selection for
   user-provided install archives. Consumers supply the destination and title-specific filename or
   content-identity matcher; game-specific archive layouts and validation do not belong in Lucent.

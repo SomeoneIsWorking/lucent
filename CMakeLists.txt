@@ -76,6 +76,24 @@ if(LUCENT_BUILD_ZIP)
   set_target_properties(lucent_zip PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 
+option(LUCENT_BUILD_WINE_PREFIX "Build lucent's Wine prefix target"
+       ${_lucent_build_online_default})
+if(LUCENT_BUILD_WINE_PREFIX)
+  add_library(lucent_wine_prefix STATIC
+    src/wine_prefix/build_files.cpp src/wine_prefix/kind.cpp src/wine_prefix/merge.cpp
+    src/wine_prefix/registry.cpp src/wine_prefix/user_folders.cpp)
+  add_library(lucent::wine_prefix ALIAS lucent_wine_prefix)
+  target_link_libraries(lucent_wine_prefix PUBLIC lucent)
+  target_compile_features(lucent_wine_prefix PUBLIC cxx_std_20)
+  if(MSVC)
+    target_compile_options(lucent_wine_prefix PRIVATE /W4)
+  else()
+    target_compile_options(lucent_wine_prefix PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  set_target_properties(lucent_wine_prefix PROPERTIES
+    POSITION_INDEPENDENT_CODE ON EXPORT_NAME wine_prefix)
+endif()
+
 option(LUCENT_BUILD_FILE_DIALOG "Build lucent's optional Linux GTK3 picker and GIO file reader" OFF)
 if(LUCENT_BUILD_FILE_DIALOG)
   if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
@@ -325,6 +343,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     target_compile_definitions(lucent_core_portability_tests PRIVATE LUCENT_DISABLE_STD_FORMAT=1)
     target_link_libraries(lucent_core_portability_tests PRIVATE lucent)
     add_test(NAME lucent_core_portability_tests COMMAND lucent_core_portability_tests)
+
+    if(TARGET lucent_wine_prefix)
+      add_executable(lucent_wine_prefix_tests tests/test_wine_prefix.cpp)
+      target_link_libraries(lucent_wine_prefix_tests PRIVATE lucent::wine_prefix)
+      add_test(NAME lucent_wine_prefix_tests COMMAND lucent_wine_prefix_tests
+        "${CMAKE_CURRENT_BINARY_DIR}/wine-prefix-tests")
+    endif()
 
     if(TARGET lucent_zip)
       add_executable(lucent_zip_tests tests/test_zip.cpp)
