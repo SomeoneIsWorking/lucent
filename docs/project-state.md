@@ -34,6 +34,7 @@ S016 on Windows and Android is the current focus, beside S017.
 | S019 | Browser builds connect over WebRTC data channels | missing (plan 0006) | S015 | G001 |
 | S020 | Two players meet from one code, the friend's reply carried to the host by public Nostr relays that can neither read nor forge it | partial (not yet shown between two real networks): `ctest -R "rendezvous|tls_stream"` covers hostile relays, strangers, replays, a spent invite and two connectors meeting by a carried reply; four of the five default relays carry one live (`docs/p2p.md`, 2026-12-22) | S015 | G001 |
 | S021 | A player's saves and games' settings stay where the games look when a Wine prefix changes its Wine | partial (not yet run on a Mac through this module): `ctest -R wine_prefix`; moved from fumarole 22466a6, whose own prefix tests run on it, and a registry started this way kept its key through a real Wine's first start (2026-12-25) | — | G001 |
+| S022 | One rule says which input device plays for which player, during play too | partial: `ctest -R player_devices`; no game uses it yet (Borderlands 2 plan 0051, X-Men Legends II plan 0266) | — | G001 |
 
 ## Capability details
 

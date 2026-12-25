@@ -34,6 +34,9 @@ is dependency-free; optional `lucent::zip` adds zlib-backed archive extraction a
 - `touch` owns platform-neutral contact-to-zone capture, multi-touch routing, and cancellation.
   Android/SDL3 shells own event acquisition, safe-area layout, and conversion from zone IDs to game
   actions; do not put title-specific controls in Lucent.
+- `player_devices` owns which input device plays for which player on one machine: places, trades, unplugged devices, what
+  Start on a device means, and the places worth saving. Consumers own device ids and events, the page that shows it, the
+  question's wording, settings files, and whether a player is in the game.
 - `platform` owns portable per-application user-data directory resolution and private directory
   creation. Its Android consumer provides the app-private root through the C ABI; the separate shared android-port framework owns persisted SAF
   read grants plus bounded private staging and promotion; consumers own setup wording, install

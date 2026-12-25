@@ -36,6 +36,7 @@ add_library(lucent STATIC
   src/network_interfaces.cpp
   src/operation_meter.cpp
   src/platform.cpp
+  src/player_devices.cpp
   src/rollback/session.cpp
   src/rotation.cpp
   src/stop_signals.cpp
@@ -284,6 +285,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(lucent_touch_tests tests/test_touch.cpp)
     target_link_libraries(lucent_touch_tests PRIVATE lucent)
     add_test(NAME lucent_touch_tests COMMAND lucent_touch_tests)
+    add_executable(lucent_player_devices_tests tests/test_player_devices.cpp)
+    target_link_libraries(lucent_player_devices_tests PRIVATE lucent)
+    add_test(NAME lucent_player_devices_tests COMMAND lucent_player_devices_tests)
 
     add_executable(lucent_rollback_tests tests/test_rollback.cpp)
     target_link_libraries(lucent_rollback_tests PRIVATE lucent)
