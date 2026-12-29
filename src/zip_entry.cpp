@@ -95,7 +95,8 @@ bool inflate_entry(ArchiveReader &archive, std::uint64_t offset, const Entry &en
       return false;
     }
     if (result == Z_STREAM_END) {
-      if (stream.total_in == entry.compressed_size) {
+      // zlib's own total is 32 bits wide on Windows.
+      if (read - stream.avail_in == entry.compressed_size) {
         return output.complete(error);
       }
       error = "archive entry has trailing compressed bytes";
@@ -143,7 +144,7 @@ bool stream_entry(ArchiveReader &archive, const Entry &entry, const EntrySink &s
 
 bool unpack_entry(ArchiveReader &archive, const Entry &entry, Bytes &unpacked, std::string &error) {
   unpacked.clear();
-  unpacked.reserve(entry.uncompressed_size);
+  unpacked.reserve(static_cast<std::size_t>(entry.uncompressed_size));
   return stream_entry(
       archive, entry,
       [&](ByteView chunk) {

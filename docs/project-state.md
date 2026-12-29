@@ -85,6 +85,7 @@ passes 21 checks, including stored/deflate multi-chunk output, CRC corruption, o
 backing-file truncation, and extracting a sparse archive whose central directory is beyond 1.5 GiB
 while reading less than 128 KiB of its metadata and payload. The existing content matcher retains
 its complete-entry span contract under max_entry_bytes; it is not the constant-buffer API.
+Archives with ZIP64 records are read, also when the sizes stand only there (`tests/test_zip64.cpp`).
 
 ### S010 — Hosted native verification
 

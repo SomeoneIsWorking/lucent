@@ -20,6 +20,10 @@ std::uint32_t u32(ByteView bytes, std::size_t offset) {
          (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
 }
 
+std::uint64_t u64(ByteView bytes, std::size_t offset) {
+  return u32(bytes, offset) | (static_cast<std::uint64_t>(u32(bytes, offset + 4)) << 32U);
+}
+
 bool has(ByteView bytes, std::size_t offset, std::size_t length) {
   return offset <= bytes.size() && length <= bytes.size() - offset;
 }
@@ -105,17 +109,68 @@ bool validate_file_directory_shapes(const std::vector<Entry> &archive_entries, s
   return true;
 }
 
-bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLimits &limits,
-             Budget &budget, std::string &error) {
-  if (!reserve_budget(archive.size(), limits.max_archive_bytes, budget.archive_bytes,
-                      "archives exceed the combined compressed byte limit", error)) {
+// A field of the older layout holds this when its value stands in the ZIP64 record instead.
+constexpr std::uint16_t kElsewhere16 = std::numeric_limits<std::uint16_t>::max();
+constexpr std::uint32_t kElsewhere32 = std::numeric_limits<std::uint32_t>::max();
+
+struct Directory {
+  std::uint64_t offset = 0;
+  std::uint64_t size = 0;
+  std::uint64_t count = 0;
+};
+
+// Reads the ZIP64 end record that `locator` points to. The record stands between the central
+// directory and the locator. Many archivers write one for any large archive, needed or not.
+bool read_zip64_end(ArchiveReader &archive, ByteView locator, std::uint64_t locator_offset,
+                    ByteView end, Directory &directory, std::string &error) {
+  constexpr std::uint32_t record_signature = 0x06064b50;
+  // The record's own size leaves out its signature and the size field.
+  constexpr std::uint64_t uncounted_bytes = 12;
+  std::array<std::uint8_t, 56> record{};
+  const std::uint64_t record_offset = u64(locator, 8);
+  if (u32(locator, 4) != 0 || u32(locator, 16) > 1) {
+    error = "multi-disk archives are not supported";
     return false;
   }
+  if (record_offset > locator_offset || record.size() > locator_offset - record_offset) {
+    error = "archive ZIP64 end record is invalid";
+    return false;
+  }
+  if (!archive.read(record_offset, record, error)) {
+    return false;
+  }
+  if (u32(record, 0) != record_signature ||
+      u64(record, 4) != locator_offset - record_offset - uncounted_bytes) {
+    error = "archive ZIP64 end record is invalid";
+    return false;
+  }
+  directory = {.offset = u64(record, 48), .size = u64(record, 40), .count = u64(record, 32)};
+  if (u32(record, 16) != 0 || u32(record, 20) != 0 || u64(record, 24) != directory.count) {
+    error = "multi-disk archives are not supported";
+    return false;
+  }
+  const auto agrees = [](std::uint64_t older, std::uint64_t elsewhere, std::uint64_t value) {
+    return older == elsewhere || older == value;
+  };
+  if (!agrees(u16(end, 10), kElsewhere16, directory.count) ||
+      !agrees(u32(end, 12), kElsewhere32, directory.size) ||
+      !agrees(u32(end, 16), kElsewhere32, directory.offset)) {
+    error = "archive end records disagree";
+    return false;
+  }
+  if (directory.offset > record_offset || directory.size != record_offset - directory.offset) {
+    error = "archive central directory is truncated";
+    return false;
+  }
+  return true;
+}
 
+bool find_directory(ArchiveReader &archive, Directory &directory, std::string &error) {
   constexpr std::uint32_t end_signature = 0x06054b50;
-  constexpr std::uint32_t entry_signature = 0x02014b50;
+  constexpr std::uint32_t locator_signature = 0x07064b50;
+  constexpr std::size_t locator_size = 20;
   const auto tail_size =
-      static_cast<std::size_t>(std::min<std::uint64_t>(archive.size(), 22 + 0xffff));
+      static_cast<std::size_t>(std::min<std::uint64_t>(archive.size(), locator_size + 22 + 0xffff));
   const std::uint64_t tail_offset = archive.size() - tail_size;
   Bytes tail(tail_size);
   if (!archive.read(tail_offset, tail, error)) {
@@ -137,30 +192,85 @@ bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLi
     error = "archive end record is truncated";
     return false;
   }
+  if (end >= locator_size && u32(bytes, end - locator_size) == locator_signature) {
+    const std::size_t locator = end - locator_size;
+    return read_zip64_end(archive, bytes.subspan(locator, locator_size), tail_offset + locator,
+                          bytes.subspan(end), directory, error);
+  }
   if (u16(bytes, end + 4) != 0 || u16(bytes, end + 6) != 0 ||
       u32(bytes, end + 16) > archive.size()) {
     error = "multi-disk archives are not supported";
     return false;
   }
-  const std::size_t count = u16(bytes, end + 10);
-  const std::uint64_t central_offset = u32(bytes, end + 16);
-  const std::uint64_t central_size = u32(bytes, end + 12);
+  directory = {
+      .offset = u32(bytes, end + 16), .size = u32(bytes, end + 12), .count = u16(bytes, end + 10)};
   const std::uint64_t end_offset = tail_offset + end;
-  if (u16(bytes, end + 8) != u16(bytes, end + 10) || central_offset > end_offset ||
-      !archive.contains(central_offset, central_size) ||
-      central_size != end_offset - central_offset) {
+  if (u16(bytes, end + 8) != directory.count || directory.offset > end_offset ||
+      directory.size != end_offset - directory.offset) {
     error = "archive central directory is truncated";
     return false;
   }
-  if (count == 0xffff) {
-    error = "ZIP64 archives are not supported";
+  return true;
+}
+
+// The sizes and offset of an entry, whose header holds them only when they fit its 32 bits. The
+// others follow in this order in the ZIP64 extra field.
+bool read_zip64_values(ByteView extra, std::span<std::uint64_t *const> elsewhere) {
+  constexpr std::uint16_t zip64_field = 0x0001;
+  if (elsewhere.empty()) {
+    return true;
+  }
+  std::size_t offset = 0;
+  while (has(extra, offset, 4)) {
+    const std::size_t size = u16(extra, offset + 2);
+    offset += 4;
+    if (!has(extra, offset, size)) {
+      return false;
+    }
+    if (u16(extra, offset - 4) == zip64_field) {
+      if (size < elsewhere.size() * 8) {
+        return false;
+      }
+      for (std::uint64_t *value : elsewhere) {
+        *value = u64(extra, offset);
+        offset += 8;
+      }
+      return true;
+    }
+    offset += size;
+  }
+  return false;
+}
+
+bool read_zip64_entry(ByteView extra, Entry &entry) {
+  std::array<std::uint64_t *, 3> elsewhere{};
+  std::size_t count = 0;
+  for (std::uint64_t *value :
+       {&entry.uncompressed_size, &entry.compressed_size, &entry.local_offset}) {
+    if (*value == kElsewhere32) {
+      elsewhere[count++] = value;
+    }
+  }
+  return read_zip64_values(extra, std::span(elsewhere).first(count));
+}
+
+bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLimits &limits,
+             Budget &budget, std::string &error) {
+  if (!reserve_budget(archive.size(), limits.max_archive_bytes, budget.archive_bytes,
+                      "archives exceed the combined compressed byte limit", error)) {
     return false;
   }
+  constexpr std::uint32_t entry_signature = 0x02014b50;
+  Directory directory_place;
+  if (!find_directory(archive, directory_place, error)) {
+    return false;
+  }
+  const auto [central_offset, central_size, count] = directory_place;
   if (budget.entries > limits.max_entries || count > limits.max_entries - budget.entries) {
     error = "archives exceed the combined entry-count limit";
     return false;
   }
-  budget.entries += count;
+  budget.entries += static_cast<std::size_t>(count);
 
   // A game install can have thousands of entries. Read ordinary central
   // directories once instead of issuing a backing-store seek for every header
@@ -186,7 +296,7 @@ bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLi
   std::uint64_t offset = central_offset;
   const std::uint64_t central_end = central_offset + central_size;
   std::unordered_set<std::string> names;
-  for (std::size_t index = 0; index < count; ++index) {
+  for (std::uint64_t index = 0; index < count; ++index) {
     std::array<std::uint8_t, 46> header{};
     if (offset > central_end || header.size() > central_end - offset ||
         !archive.contains(offset, header.size())) {
@@ -221,10 +331,12 @@ bool entries(ArchiveReader &archive, std::vector<Entry> &out, const ExtractionLi
     entry.uncompressed_size = u32(header, 24);
     entry.local_offset = u32(header, 42);
     entry.link = is_link(header);
-    if (entry.compressed_size == std::numeric_limits<std::uint32_t>::max() ||
-        entry.uncompressed_size == std::numeric_limits<std::uint32_t>::max() ||
-        entry.local_offset == std::numeric_limits<std::uint32_t>::max()) {
-      error = "ZIP64 archive entries are not supported";
+    Bytes extra(extra_size);
+    if (!read_directory(offset + 46 + name_size, extra)) {
+      return false;
+    }
+    if (!read_zip64_entry(extra, entry)) {
+      error = "archive entry has no valid ZIP64 sizes";
       return false;
     }
     if (entry.uncompressed_size > limits.max_entry_bytes) {
@@ -279,7 +391,7 @@ bool local_data_offset(ArchiveReader &archive, const Entry &entry, std::uint64_t
   const std::uint16_t local_flags = u16(header, 6);
   const std::size_t name_size = u16(header, 26);
   const std::size_t extra_size = u16(header, 28);
-  const std::uint64_t name_offset = static_cast<std::uint64_t>(entry.local_offset) + 30;
+  const std::uint64_t name_offset = entry.local_offset + 30;
   data_offset = name_offset + name_size + extra_size;
   if (!archive.contains(name_offset, name_size + extra_size)) {
     error = "archive local entry disagrees with its central directory";
@@ -289,15 +401,27 @@ bool local_data_offset(ArchiveReader &archive, const Entry &entry, std::uint64_t
   if (!archive.read(name_offset, name, error)) {
     return false;
   }
+  Bytes extra(extra_size);
+  if (!archive.read(name_offset + name_size, extra, error)) {
+    return false;
+  }
+  Entry local;
+  local.compressed_size = u32(header, 18);
+  local.uncompressed_size = u32(header, 22);
+  if (!read_zip64_entry(extra, local)) {
+    error = "archive entry has no valid ZIP64 sizes";
+    return false;
+  }
   const bool descriptor = (entry.flags & 8U) != 0;
-  const auto agrees_or_descriptor_zero = [descriptor](std::uint32_t local, std::uint32_t central) {
-    return local == central || (descriptor && local == 0);
+  const auto agrees_or_descriptor_zero = [descriptor](std::uint64_t in_local,
+                                                      std::uint64_t central) {
+    return in_local == central || (descriptor && in_local == 0);
   };
   if (!std::equal(name.begin(), name.end(), entry.name.begin(), entry.name.end()) ||
       local_flags != entry.flags || u16(header, 8) != entry.method ||
       !agrees_or_descriptor_zero(u32(header, 14), entry.crc) ||
-      !agrees_or_descriptor_zero(u32(header, 18), entry.compressed_size) ||
-      !agrees_or_descriptor_zero(u32(header, 22), entry.uncompressed_size)) {
+      !agrees_or_descriptor_zero(local.compressed_size, entry.compressed_size) ||
+      !agrees_or_descriptor_zero(local.uncompressed_size, entry.uncompressed_size)) {
     error = "archive local entry disagrees with its central directory";
     return false;
   }

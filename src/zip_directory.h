@@ -14,9 +14,9 @@ struct Entry {
   std::uint16_t flags = 0;
   std::uint16_t method = 0;
   std::uint32_t crc = 0;
-  std::uint32_t compressed_size = 0;
-  std::uint32_t uncompressed_size = 0;
-  std::uint32_t local_offset = 0;
+  std::uint64_t compressed_size = 0;
+  std::uint64_t uncompressed_size = 0;
+  std::uint64_t local_offset = 0;
   // A symbolic link, whose content is its target.
   bool link = false;
 };
