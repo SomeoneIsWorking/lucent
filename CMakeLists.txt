@@ -19,6 +19,8 @@ elseif(NOT LUCENT_FORMAT_BACKEND STREQUAL "auto" AND
 endif()
 
 add_library(lucent STATIC
+  src/clip.cpp
+  src/clip_recorder.cpp
   src/config.cpp
   src/content.cpp
   src/count_histogram.cpp
@@ -29,6 +31,8 @@ add_library(lucent STATIC
   src/http_client.cpp
   src/websocket.cpp
   src/ipv4.cpp
+  src/jpeg_decode.cpp
+  src/jpeg_encode.cpp
   src/json.cpp
   src/line_socket.cpp
   src/log.cpp
@@ -292,6 +296,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(lucent_rollback_tests tests/test_rollback.cpp)
     target_link_libraries(lucent_rollback_tests PRIVATE lucent)
     add_test(NAME lucent_rollback_tests COMMAND lucent_rollback_tests)
+
+    add_executable(lucent_clip_tests tests/test_clip.cpp)
+    target_link_libraries(lucent_clip_tests PRIVATE lucent)
+    add_test(NAME lucent_clip_tests COMMAND lucent_clip_tests)
 
     add_executable(lucent_worker_tests tests/test_worker.cpp)
     target_link_libraries(lucent_worker_tests PRIVATE lucent)
