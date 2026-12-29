@@ -44,6 +44,8 @@ is dependency-free; optional `lucent::zip` adds zlib-backed archive extraction a
 - `bug_report` owns one bug report as a folder: its content, `report.json` and `README.md`, and the
   draft's lifecycle. Consumers own the hotkey, freezing, what they capture, the form and where
   reports live.
+- `privacy` owns taking the user's name, home folder and computer name out of a text. Every log and report that leaves the
+  computer goes through it; `Draft::attach_text` does so by itself. Consumers own what else is private, such as a disc's file name.
 - `content` owns dependency-free streaming content digests. Consumers own the expected identity and
   complete-install policy.
 - `file_dialog` owns one asynchronous Linux native file selection and its cancellation lifetime.

@@ -41,6 +41,7 @@ add_library(lucent STATIC
   src/operation_meter.cpp
   src/platform.cpp
   src/player_devices.cpp
+  src/privacy.cpp
   src/rollback/session.cpp
   src/rotation.cpp
   src/stop_signals.cpp
@@ -269,6 +270,10 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(lucent_bug_report_tests tests/test_bug_report.cpp)
     target_link_libraries(lucent_bug_report_tests PRIVATE lucent)
     add_test(NAME lucent_bug_report_tests COMMAND lucent_bug_report_tests)
+
+    add_executable(lucent_privacy_tests tests/test_privacy.cpp)
+    target_link_libraries(lucent_privacy_tests PRIVATE lucent)
+    add_test(NAME lucent_privacy_tests COMMAND lucent_privacy_tests)
 
     add_executable(lucent_http_tests tests/test_http.cpp)
     target_link_libraries(lucent_http_tests PRIVATE lucent Threads::Threads)

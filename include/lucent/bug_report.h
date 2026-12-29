@@ -127,6 +127,11 @@ public:
   // Records a file already written at path_for(file); refuses a missing file or a name twice.
   bool attach(std::string_view file, AttachmentRole role, std::string_view label,
               std::string &error);
+  // Writes `text`, a log for one, to path_for(file) and records it. It goes in without the user's
+  // name and home folder (lucent/privacy.h), as the facts, labels and reproduction do. The
+  // player's own words stay as written, and so does every file the application writes itself.
+  bool attach_text(std::string_view file, AttachmentRole role, std::string_view label,
+                   std::string_view text, std::string &error);
   void add_fact(std::string_view name, std::string_view value);
   void set_reproduction(Reproduction reproduction);
 

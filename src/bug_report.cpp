@@ -1,5 +1,6 @@
 #include <lucent/bug_report.h>
 
+#include <lucent/privacy.h>
 #include <lucent/text.h>
 
 #include <cctype>
@@ -391,6 +392,25 @@ bool is_reserved_name(std::string_view file) {
   return file == kReportFileName || file == kReadmeFileName || file == kDraftMarker;
 }
 
+// Everything but the player's own words and the files.
+void anonymise(Report &report) {
+  const privacy::Identity identity = privacy::this_identity();
+  const auto clean = [&identity](std::string &text) {
+    text = privacy::anonymise(text, identity);
+  };
+  for (Fact &fact : report.facts) {
+    clean(fact.value);
+  }
+  for (Attachment &attachment : report.attachments) {
+    clean(attachment.label);
+  }
+  clean(report.reproduction.summary);
+  clean(report.reproduction.command);
+  for (std::string &step : report.reproduction.steps) {
+    clean(step);
+  }
+}
+
 // A mark names an attached picture and lies inside it (a little rounding slack at the far edges).
 bool marks_a_picture(const Report &report, const Mark &mark) {
   constexpr double kSlack = 1e-3;
@@ -506,6 +526,13 @@ bool Draft::attach(std::string_view file, AttachmentRole role, std::string_view 
   return true;
 }
 
+bool Draft::attach_text(std::string_view file, AttachmentRole role, std::string_view label,
+                        std::string_view text, std::string &error) {
+  const std::optional<fs::path> path = path_for(file, error);
+  return path && write_file(*path, privacy::anonymise(text), error) &&
+         attach(file, role, label, error);
+}
+
 void Draft::add_fact(std::string_view name, std::string_view value) {
   state_->report.facts.push_back(Fact{std::string(name), std::string(value)});
 }
@@ -553,6 +580,7 @@ std::optional<DeferredCommit> Draft::commit_deferred(const PlayerText &text,
   for (Attachment &attachment : pending) {
     report.attachments.push_back(std::move(attachment));
   }
+  anonymise(report);
   if (!write_file(state_->directory / kReportFileName, to_json(report), error) ||
       !write_file(state_->directory / kReadmeFileName, to_markdown(report), error)) {
     return std::nullopt;

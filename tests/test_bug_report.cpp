@@ -116,6 +116,34 @@ void commit_writes_report_and_renames() {
   CHECK(entries_in(root) == 1);
 }
 
+// A report the player hands on says nothing of whose computer it came from.
+void names_stay_behind() {
+  const fs::path root = make_root("names");
+  std::optional<lucent::bug_report::Draft> draft = open_draft(root);
+  if (!draft) {
+    return;
+  }
+  std::string error;
+  const std::string file = "/home/somebody/games/a.iso";
+  CHECK(draft->attach_text("game.log", lucent::bug_report::AttachmentRole::Context, "Log",
+                           "opened " + file + "\n", error));
+  draft->add_fact("disc", file);
+  draft->set_reproduction({"Start " + file, {"open " + file}, "game " + file});
+  const std::optional<fs::path> committed =
+      draft->commit({"It fell over", "I keep it in /home/somebody", {}}, error);
+  CHECK(committed.has_value());
+  if (!committed) {
+    return;
+  }
+  CHECK(read_file(*committed / "game.log") == "opened /home/<user>/games/a.iso\n");
+  for (const std::string_view name :
+       {lucent::bug_report::kReportFileName, lucent::bug_report::kReadmeFileName}) {
+    const std::string text = read_file(*committed / name);
+    CHECK(text.find("somebody/games") == std::string::npos);
+    CHECK(text.find("I keep it in /home/somebody") != std::string::npos); // the player's own words
+  }
+}
+
 void refusals() {
   const fs::path root = make_root("refusals");
   std::optional<lucent::bug_report::Draft> draft = open_draft(root);
@@ -183,6 +211,7 @@ void discard_and_stale_pruning() {
 
 int main() {
   commit_writes_report_and_renames();
+  names_stay_behind();
   refusals();
   discard_and_stale_pruning();
   if (g_failures != 0) {
