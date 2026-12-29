@@ -156,6 +156,8 @@ std::string_view role_name(AttachmentRole role) {
     return "reference";
   case AttachmentRole::Reproduction:
     return "reproduction";
+  case AttachmentRole::Recording:
+    return "recording";
   case AttachmentRole::Context:
     return "context";
   }

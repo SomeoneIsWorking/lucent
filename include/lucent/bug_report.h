@@ -31,6 +31,7 @@ enum class AttachmentRole : std::uint8_t {
   Screenshot,   // the picture the player saw
   Reference,    // a picture to compare against (an oracle or reference renderer's view)
   Reproduction, // an input recording, save or state a reproduction needs
+  Recording,    // the last seconds before the report, as a clip (lucent/clip.h)
   Context,      // anything else a reader should have (logs, dumps)
 };
 

@@ -79,6 +79,9 @@ void commit_writes_report_and_renames() {
   write_file(attachment_path(*draft, "screen.png"), "png");
   CHECK(
       draft->attach("screen.png", lucent::bug_report::AttachmentRole::Screenshot, "Native", error));
+  write_file(attachment_path(*draft, "recording.avi"), "avi");
+  CHECK(draft->attach("recording.avi", lucent::bug_report::AttachmentRole::Recording,
+                      "The last seconds", error));
   draft->add_fact("frame", "1234");
   draft->set_reproduction({"Replay the pad", {"step one"}, "replay \"repro.pad\""});
 
@@ -100,6 +103,7 @@ void commit_writes_report_and_renames() {
   CHECK(json.find("\"created\": \"2026-09-21T14:13:20Z\"") != std::string::npos);
   CHECK(json.find("\"description\": \"line one\\nline \\\"two\\\"\"") != std::string::npos);
   CHECK(json.find("\"role\": \"screenshot\"") != std::string::npos);
+  CHECK(json.find("\"role\": \"recording\"") != std::string::npos);
   CHECK(json.find("\"command\": \"replay \\\"repro.pad\\\"\"") != std::string::npos);
   CHECK(json.find("\"x\": 0.2500") != std::string::npos);
   CHECK(json.find("\"height\": 0.3000") != std::string::npos);
