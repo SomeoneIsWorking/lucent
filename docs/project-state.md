@@ -36,7 +36,7 @@ S016 on Windows and Android is the current focus, beside S017.
 | S021 | A player's saves and games' settings stay where the games look when a Wine prefix changes its Wine | partial (not yet run on a Mac through this module): `ctest -R wine_prefix`; moved from fumarole 22466a6, whose own prefix tests run on it, and a registry started this way kept its key through a real Wine's first start (2026-12-25) | — | G001 |
 | S022 | One rule says which input device plays for which player, during play too | partial: `ctest -R player_devices`; no game uses it yet (Borderlands 2 plan 0051, X-Men Legends II plan 0266) | — | G001 |
 | S023 | A program keeps its last seconds of picture and sound for a bug report, cheaply enough for a phone, and writes and reads them as one ordinary video file; a report names it with the `recording` role | partial (no game uses it yet; first Fantastic Quest, its plan 0304): `ctest -R clip`, also with the address and undefined-behaviour sanitizers; another JPEG reader gets the same pixels (2026-12-29) | — | G001 |
-| S024 | A log or bug report leaves the computer without the user's name, home folder or computer name | partial (macOS and Android unrun, no game's log goes through it yet): `ctest -R "privacy\|bug_report"`; the same test ran under Wine, where the outer system's home was found too | — | G001 |
+| S024 | A log or bug report leaves the computer without the user's name, home folder or computer name | partial (macOS and Android unrun, AVPE's saved Linux and Wine reports held neither name nor home folder): `ctest -R "privacy\|bug_report"`; the same test ran under Wine, where the outer system's home was found too | — | G001 |
 
 ## Capability details
 
