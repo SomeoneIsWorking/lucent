@@ -11,6 +11,8 @@
 
 #include <array>
 #include <cstdio>
+#include <fstream>
+#include <string>
 #include <system_error>
 
 namespace lucent::wine_prefix {
@@ -87,10 +89,27 @@ void share_folders(const fs::path &shared, const fs::path &own, const std::strin
 }
 
 #ifdef _WIN32
+bool needs_update(const fs::path &, const fs::path &) {
+  return false;
+}
+
 bool is_in_use(const fs::path &) {
   return false;
 }
 #else
+bool needs_update(const fs::path &prefix, const fs::path &wine) {
+  // Wine notes the time of the wine.inf it set the prefix up from.
+  const fs::path inf = wine.parent_path().parent_path() / "share" / "wine" / "wine.inf";
+  struct stat info{};
+  if (::stat(inf.c_str(), &info) != 0) {
+    return false;
+  }
+  std::ifstream stamp(prefix / ".update-timestamp");
+  std::string recorded;
+  stamp >> recorded;
+  return !recorded.starts_with("disable") && recorded != std::to_string(info.st_mtime);
+}
+
 bool is_in_use(const fs::path &prefix) {
   struct stat info{};
   if (::stat(prefix.c_str(), &info) != 0) {

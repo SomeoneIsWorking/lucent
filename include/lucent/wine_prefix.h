@@ -48,6 +48,10 @@ std::vector<std::filesystem::path> other_prefixes(const std::filesystem::path &s
 void share_folders(const std::filesystem::path &shared, const std::filesystem::path &own,
                    const std::string &login);
 
+// Whether `wine`'s next start updates `prefix`, which takes seconds: another build set it up last.
+// False for a build without a wine.inf and a prefix whose updates are off.
+bool needs_update(const std::filesystem::path &prefix, const std::filesystem::path &wine);
+
 // Whether a wineserver runs in the prefix; never on Windows.
 bool is_in_use(const std::filesystem::path &prefix);
 

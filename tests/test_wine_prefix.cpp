@@ -2,6 +2,8 @@
 // every game's setting is where the game looks.
 #include "lucent/wine_prefix.h"
 
+#include <sys/stat.h>
+
 #include <cassert>
 #include <chrono>
 #include <cstdint>
@@ -94,6 +96,26 @@ void test_new_prefix(const fs::path &users) {
   assert(!fs::is_symlink(users / "steamuser" / "Documents"));
 }
 
+#ifndef _WIN32
+void test_update_needed(const fs::path &root) {
+  const fs::path wine = root / "build" / "bin" / "wine";
+  const fs::path prefix = root / "prefix";
+  save(root / "build" / "share" / "wine" / "wine.inf", "", 5);
+  fs::create_directories(prefix);
+  assert(wine_prefix::needs_update(prefix, wine));
+  const auto stamp = [&](const std::string &text) {
+    std::ofstream(prefix / ".update-timestamp") << text;
+    return wine_prefix::needs_update(prefix, wine);
+  };
+  struct stat info{};
+  assert(::stat((root / "build" / "share" / "wine" / "wine.inf").c_str(), &info) == 0);
+  assert(!stamp(std::to_string(info.st_mtime) + "\n"));
+  assert(stamp("1\n"));
+  assert(!stamp("disable\n"));
+  assert(!wine_prefix::needs_update(prefix, root / "none" / "bin" / "wine"));
+}
+#endif
+
 void test_two_processors(const fs::path &root) {
   const fs::path arm = runner(root / "arm", "aarch64-windows", kArm64);
   const fs::path intel = runner(root / "intel", "x86_64-windows", kX64);
@@ -145,6 +167,9 @@ int main(int argc, char **argv) {
   test_change_to_proton(root / "to-proton" / "users");
   test_two_folders(root / "two-folders");
   test_new_prefix(root / "new" / "users");
+#ifndef _WIN32
+  test_update_needed(root / "update");
+#endif
   test_two_processors(root / "two-processors");
   std::puts("wine_prefix: ok");
   return 0;
